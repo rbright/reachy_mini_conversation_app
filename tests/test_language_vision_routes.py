@@ -2,6 +2,7 @@
 
 from typing import Any
 from unittest.mock import MagicMock
+from collections.abc import Callable
 
 import pytest
 from fastapi import FastAPI
@@ -35,10 +36,10 @@ def _language_client(applied: list[str]) -> TestClient:
     return TestClient(app)
 
 
-def _vision_client(deps: ToolDependencies, persisted: list[bool], forced_off: bool = False) -> TestClient:
+def _vision_client(deps: ToolDependencies, persist: Callable[[bool], None], forced_off: bool = False) -> TestClient:
     app = FastAPI()
     rpc = JsonRpcServer()
-    register_vision_methods(rpc, deps, persisted.append, forced_off=forced_off)
+    register_vision_methods(rpc, deps, persist, forced_off=forced_off)
     rpc.mount(app)
     return TestClient(app)
 
@@ -79,7 +80,7 @@ def test_vision_toggle_is_live_and_persisted() -> None:
     """Tools read camera_enabled per call, so the switch bites immediately."""
     deps = ToolDependencies(reachy_mini=MagicMock(), movement_manager=MagicMock(), camera_enabled=True)
     persisted: list[bool] = []
-    client = _vision_client(deps, persisted)
+    client = _vision_client(deps, persisted.append)
 
     assert _rpc_call(client, "vision.get")["result"] == {"enabled": True, "forced_off": False}
     assert _rpc_call(client, "vision.set", {"enabled": False})["result"] == {"enabled": False, "forced_off": False}
@@ -91,7 +92,7 @@ def test_no_camera_flag_cannot_be_overridden() -> None:
     """--no-camera is a hard off, as the README promises."""
     deps = ToolDependencies(reachy_mini=MagicMock(), movement_manager=MagicMock(), camera_enabled=False)
     persisted: list[bool] = []
-    client = _vision_client(deps, persisted, forced_off=True)
+    client = _vision_client(deps, persisted.append, forced_off=True)
 
     assert _rpc_call(client, "vision.get")["result"] == {"enabled": False, "forced_off": True}
     error = _rpc_call(client, "vision.set", {"enabled": True})["error"]
@@ -104,16 +105,11 @@ def test_no_camera_flag_cannot_be_overridden() -> None:
 def test_vision_set_leaves_the_camera_alone_when_saving_fails() -> None:
     """An error reply must mean nothing changed."""
     deps = ToolDependencies(reachy_mini=MagicMock(), movement_manager=MagicMock(), camera_enabled=True)
-    app = FastAPI()
-    rpc = JsonRpcServer()
 
     def _fail(_enabled: bool) -> None:
         raise OSError("read-only file system")
 
-    register_vision_methods(rpc, deps, _fail)
-    rpc.mount(app)
-
-    assert "error" in _rpc_call(TestClient(app), "vision.set", {"enabled": False})
+    assert "error" in _rpc_call(_vision_client(deps, _fail), "vision.set", {"enabled": False})
     assert deps.camera_enabled is True
 
 
@@ -122,7 +118,7 @@ def test_vision_set_rejects_non_boolean() -> None:
     deps = ToolDependencies(reachy_mini=MagicMock(), movement_manager=MagicMock(), camera_enabled=True)
     persisted: list[bool] = []
 
-    error = _rpc_call(_vision_client(deps, persisted), "vision.set", {"enabled": "off"})["error"]
+    error = _rpc_call(_vision_client(deps, persisted.append), "vision.set", {"enabled": "off"})["error"]
 
     assert error["data"]["reason"] == "invalid_params"
     assert deps.camera_enabled is True

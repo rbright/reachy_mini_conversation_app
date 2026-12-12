@@ -64,6 +64,15 @@ def register_tool_space_methods(
 ) -> None:
     """Register Hugging Face Space tool-management methods."""
 
+    async def _apply_tool_space_change() -> str:
+        return await asyncio.to_thread(
+            apply_tool_change,
+            instance_path,
+            get_loop,
+            restart_conversation,
+            "tool_spaces_changed",
+        )
+
     async def _list_tool_spaces(_params: dict[str, Any]) -> dict[str, object]:
         try:
             manifest = await asyncio.to_thread(read_installed_tool_spaces, instance_path)
@@ -103,13 +112,7 @@ def register_tool_space_methods(
             logger.warning("Installed Tool Space but could not inspect active profile %r: %s", active_profile, exc)
             active_tools = []
         apply_detail = (
-            await asyncio.to_thread(
-                apply_tool_change,
-                instance_path,
-                get_loop,
-                restart_conversation,
-                "tool_spaces_changed",
-            )
+            await _apply_tool_space_change()
             if any(tool_name.startswith(f"{result.resolved_space.alias}__") for tool_name in active_tools)
             else "The Space is ready to assign to personalities."
         )
@@ -151,13 +154,7 @@ def register_tool_space_methods(
 
         active_profile = canonical_profile_name(config.REACHY_MINI_CUSTOM_PROFILE)
         apply_detail = (
-            await asyncio.to_thread(
-                apply_tool_change,
-                instance_path,
-                get_loop,
-                restart_conversation,
-                "tool_spaces_changed",
-            )
+            await _apply_tool_space_change()
             if any(profile_name == active_profile for profile_name, _ in result.disabled_profiles)
             else "No active conversation restart is needed."
         )

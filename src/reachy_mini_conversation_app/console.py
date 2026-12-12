@@ -254,18 +254,14 @@ class LocalStream:
         self._install_handler(handler)
 
     def _install_handler(self, handler: ConversationHandler) -> None:
-        """Set the active handler and wire LocalStream-owned helpers into it."""
+        """Set the active handler and wire LocalStream-owned helpers and JSON-RPC observers into it."""
         self.handler = handler
-        self.handler._clear_queue = self.clear_audio_queue
-        self._attach_observers_to_handler()
-
-    def _attach_observers_to_handler(self) -> None:
-        """Wire the handler's activity, transcript, latency and VAD observers to JSON-RPC pushes."""
-        self.handler.set_activity_observer(self._dispatch_activity)
-        self.handler.set_transcript_observer(self._dispatch_transcript)
-        self.handler.set_transcript_command_handler(self._handle_transcript_command)
-        self.handler.set_latency_observer(self._dispatch_latency)
-        self.handler.set_vad_observer(self._dispatch_vad)
+        handler._clear_queue = self.clear_audio_queue
+        handler.set_activity_observer(self._dispatch_activity)
+        handler.set_transcript_observer(self._dispatch_transcript)
+        handler.set_transcript_command_handler(self._handle_transcript_command)
+        handler.set_latency_observer(self._dispatch_latency)
+        handler.set_vad_observer(self._dispatch_vad)
 
     def _dispatch_vad(self, status: VADStatus) -> None:
         if self._rpc is not None:
@@ -568,8 +564,7 @@ class LocalStream:
 
     def _persist_env_values(self, updates: dict[str, str]) -> None:
         """Persist non-empty environment values in memory and in the instance `.env`."""
-        normalized_updates = {name: value.strip() for name, value in updates.items()}
-        normalized_updates = {name: value for name, value in normalized_updates.items() if value}
+        normalized_updates = {name: stripped for name, value in updates.items() if (stripped := value.strip())}
         if not normalized_updates:
             return
 
@@ -590,13 +585,11 @@ class LocalStream:
             for env_name, value in normalized_updates.items():
                 if not _PLAIN_ENV_VALUE.fullmatch(value):
                     value = "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
-                replaced = False
-                for i, ln in enumerate(lines):
-                    if ln.strip().startswith(f"{env_name}="):
+                for i, line in enumerate(lines):
+                    if line.strip().startswith(f"{env_name}="):
                         lines[i] = f"{env_name}={value}"
-                        replaced = True
                         break
-                if not replaced:
+                else:
                     lines.append(f"{env_name}={value}")
             final_text = "\n".join(lines) + "\n"
             env_path.touch(mode=0o600, exist_ok=True)
@@ -635,11 +628,8 @@ class LocalStream:
 
         try:
             lines = env_path.read_text(encoding="utf-8").splitlines()
-            filtered_lines = [
-                line
-                for line in lines
-                if not any(line.strip().startswith(f"{env_name}=") for env_name in normalized_names)
-            ]
+            prefixes = tuple(f"{env_name}=" for env_name in normalized_names)
+            filtered_lines = [line for line in lines if not line.strip().startswith(prefixes)]
             if filtered_lines == lines:
                 return
 
@@ -655,22 +645,6 @@ class LocalStream:
         """Persist settings chosen through the UI and apply them right away."""
         update_settings(self._instance_path, changes)
         apply_settings_to_runtime(changes)
-
-    def _persist_hf_direct_connection(self, host: str, port: int) -> None:
-        """Persist a direct Hugging Face websocket target."""
-        self._save_settings(
-            AppSettings(
-                hf_connection_mode=HF_LOCAL_CONNECTION_MODE,
-                hf_ws_url=build_hf_direct_ws_url(host, port),
-            )
-        )
-
-    def _persist_hf_allocator_connection(self) -> None:
-        """Persist the deployed Hugging Face allocator mode."""
-        self._save_settings(AppSettings(hf_connection_mode=HF_DEPLOYED_CONNECTION_MODE))
-        # Older installs kept an allocator URL in the instance .env; drop it so
-        # the stored mode is what decides.
-        self._remove_persisted_env_values(("HF_REALTIME_SESSION_URL",))
 
     def _apply_setting_with_restart(self, changes: AppSettings, reason: str) -> str:
         """Persist one setting and reconnect the backend so it takes effect."""
@@ -935,13 +909,20 @@ class LocalStream:
                     port = int(raw_port) if isinstance(raw_port, (int, float, str)) else (existing_port or 8765)
                     if port < 1 or port > 65535:
                         raise JsonRpcError("invalid Hugging Face port", reason="invalid_hf_port", code=-32602)
-                    self._persist_hf_direct_connection(host, port)
+                    self._save_settings(
+                        AppSettings(
+                            hf_connection_mode=HF_LOCAL_CONNECTION_MODE,
+                            hf_ws_url=build_hf_direct_ws_url(host, port),
+                        )
+                    )
                 elif hf_mode == HF_DEPLOYED_CONNECTION_MODE:
                     if not get_hf_session_url():
                         raise JsonRpcError(
                             "missing Hugging Face session url", reason="missing_hf_session_url", code=-32602
                         )
-                    self._persist_hf_allocator_connection()
+                    self._save_settings(AppSettings(hf_connection_mode=HF_DEPLOYED_CONNECTION_MODE))
+                    # Older installs kept an allocator URL in the instance .env; drop it so the stored mode decides.
+                    self._remove_persisted_env_values(("HF_REALTIME_SESSION_URL",))
                 else:
                     raise JsonRpcError("invalid Hugging Face mode", reason="invalid_hf_mode", code=-32602)
 
@@ -1366,10 +1347,7 @@ class LocalStream:
         queue = self.handler.output_queue
         retained_outputs: list[AdditionalOutputs] = []
         while not queue.empty():
-            try:
-                output = queue.get_nowait()
-            except asyncio.QueueEmpty:
-                break
+            output = queue.get_nowait()
             if isinstance(output, AdditionalOutputs):
                 retained_outputs.append(output)
             else:

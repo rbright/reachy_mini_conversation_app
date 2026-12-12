@@ -324,7 +324,7 @@ class VaultSession:
                 if self.user_spoke:
                     active = active_vault(instance_path, self.profile)
                     ended_at = now or datetime.now().astimezone()
-                    self._write_session_log(active)
+                    self._write_session_log(active, self.started_at)
                     self._write_weekly_memories(active, ended_at)
             except (VaultError, OSError) as exc:
                 logger.warning("Vault session note not written: %s", exc)
@@ -367,12 +367,11 @@ class VaultSession:
         )
         logger.info("Wrote vault %s note %s", target.type, path)
 
-    def _write_session_log(self, active: ActiveVault) -> None:
+    def _write_session_log(self, active: ActiveVault, started: datetime) -> None:
         target = active.access.session_log
-        if target is None or self.started_at is None:
+        if target is None:
             logger.info("No session log target for personality %s", active.profile)
             return
-        started = self.started_at
         # The session id suffix keeps two sessions in one minute apart; a log is never overwritten.
         suffix = self.session_id.rsplit("-", 1)[-1]
         values = {

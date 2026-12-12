@@ -18,3 +18,6 @@ class SystemTool(Enum):
 
 
 SYSTEM_TOOL_NAMES = frozenset(tool.value for tool in SystemTool)
+
+# The dispatcher returns this error for a cancelled tool; the background manager maps it to CANCELLED.
+TOOL_CANCELLED_ERROR = "Tool cancelled"

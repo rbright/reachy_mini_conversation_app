@@ -1,5 +1,5 @@
 import logging
-from typing import Any, Dict
+from typing import Any
 
 from reachy_mini_conversation_app.tools.core_tools import Tool, ToolDependencies
 
@@ -24,9 +24,8 @@ class StopEmotion(Tool):
         "required": ["dummy"],
     }
 
-    async def __call__(self, deps: ToolDependencies, **kwargs: Any) -> Dict[str, Any]:
+    async def __call__(self, deps: ToolDependencies, **kwargs: Any) -> dict[str, Any]:
         """Stop the current emotion."""
         logger.info("Tool call: stop_emotion")
-        movement_manager = deps.movement_manager
-        movement_manager.clear_move_queue()
+        deps.movement_manager.clear_move_queue()
         return {"status": "stopped emotion and cleared queue"}

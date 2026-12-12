@@ -64,13 +64,12 @@ const BACKEND_STATE_LABELS = Object.freeze({
 });
 
 export async function mountSettingsView({ outlet, signal }) {
-  const connectionSection = buildConnectionSection({
-    onSaved: () =>
-      Promise.all([
-        refreshStatus({ statusSection, connectionSection, speechSection, signal }),
-        refreshVoices({ voiceSection, signal }),
-      ]),
-  });
+  const refreshProvider = () =>
+    Promise.all([
+      refreshStatus({ statusSection, connectionSection, speechSection, signal }),
+      refreshVoices({ voiceSection, signal }),
+    ]);
+  const connectionSection = buildConnectionSection({ onSaved: refreshProvider });
   const voiceSection = buildVoiceSection();
   const obsidianSection = buildObsidianSection({ signal });
   const vaultAccessSection = buildProfileVaultAccessSection({ signal });
@@ -101,15 +100,10 @@ export async function mountSettingsView({ outlet, signal }) {
   );
   outlet.replaceChildren(view);
 
-  await Promise.all([
-    refreshStatus({ statusSection, connectionSection, speechSection, signal }),
-    refreshVoices({ voiceSection, signal }),
-    obsidianSection.refresh(),
-    vaultAccessSection.refresh(),
-  ]);
+  await Promise.all([refreshProvider(), obsidianSection.refresh(), vaultAccessSection.refresh()]);
 }
 
-function buildConnectionSection({ onSaved } = {}) {
+function buildConnectionSection({ onSaved }) {
   const backendSelect = h(
     "select",
     { class: "settings-select", name: "backend" },
@@ -122,23 +116,13 @@ function buildConnectionSection({ onSaved } = {}) {
     placeholder: "Enter OpenAI API key",
     class: "settings-input",
   });
-  const apiKeyField = h(
-    "label",
-    { class: "settings-field", "data-role": "api-key-field" },
-    h("span", { class: "settings-label" }, "OpenAI API key"),
-    apiKeyInput
-  );
+  const apiKeyField = settingsField("OpenAI API key", apiKeyInput);
   const openaiModelSelect = h(
     "select",
     { class: "settings-select", name: "openai_model" },
     h("option", { value: "" }, "Loading models…")
   );
-  const openaiModelField = h(
-    "label",
-    { class: "settings-field", "data-role": "openai-model-field" },
-    h("span", { class: "settings-label" }, "OpenAI Realtime model"),
-    openaiModelSelect
-  );
+  const openaiModelField = settingsField("OpenAI Realtime model", openaiModelSelect);
   const hfModeSelect = h(
     "select",
     { class: "settings-select", name: "hf_mode" },
@@ -162,12 +146,7 @@ function buildConnectionSection({ onSaved } = {}) {
     value: String(DEFAULT_HF_PORT),
     class: "settings-input",
   });
-  const hfModeField = h(
-    "label",
-    { class: "settings-field", "data-role": "hf-mode-field" },
-    h("span", { class: "settings-label" }, "Hugging Face connection"),
-    hfModeSelect
-  );
+  const hfModeField = settingsField("Hugging Face connection", hfModeSelect);
   const hfLocalFields = h(
     "div",
     { class: "settings-field-row", "data-role": "hf-local-fields" },
@@ -245,7 +224,7 @@ function buildConnectionSection({ onSaved } = {}) {
       const result = await saveBackendConfig(payload);
       apiKeyInput.value = "";
       status.textContent = result?.message || "Saved.";
-      await onSaved?.();
+      await onSaved();
     } catch (error) {
       status.textContent = `Failed to save: ${describeError(error)}`;
       status.classList.add("is-error");

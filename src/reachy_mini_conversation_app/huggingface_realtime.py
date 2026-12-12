@@ -19,7 +19,6 @@ from typing_extensions import Literal, TypedDict
 from openai.types.realtime import (
     AudioTranscriptionParam,
     RealtimeAudioConfigParam,
-    RealtimeToolsConfigParam,
     RealtimeFunctionToolParam,
     RealtimeAudioConfigInputParam,
     RealtimeAudioConfigOutputParam,
@@ -78,19 +77,6 @@ class InputTranscriptChunksByItem(BaseModel):
 
     item_id: str | None = None
     deltas: list[str] = Field(default_factory=list)
-
-
-def to_realtime_tools_config(tool_specs: list[ToolSpec]) -> RealtimeToolsConfigParam:
-    """Convert app tool specs to the OpenAI-compatible realtime session shape."""
-    return [
-        RealtimeFunctionToolParam(
-            type="function",
-            name=spec["name"],
-            description=spec["description"],
-            parameters=spec["parameters"],
-        )
-        for spec in tool_specs
-    ]
 
 
 class HFNativeRateAudioPCM(TypedDict):
@@ -179,7 +165,7 @@ class OpenAICompatibleRealtimeHandler(ConversationHandler, ABC):
         # Response-in-progress guard: the Realtime API only allows one active
         # response per conversation at a time.  A dedicated worker task
         # (_response_sender_loop) dequeues and sends one request at a time
-        self._pending_responses: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        self._pending_responses: asyncio.Queue[None] = asyncio.Queue()
         self._response_done_event: asyncio.Event = asyncio.Event()
         self._response_done_event.set()
         self._response_started_or_rejected_event: asyncio.Event = asyncio.Event()
@@ -336,14 +322,13 @@ class OpenAICompatibleRealtimeHandler(ConversationHandler, ABC):
         if normalized_voice is not None:
             return normalized_voice
 
-        if voice:
-            logger.warning(
-                "Ignoring unsupported %s %r for backend=%r; expected one of %s",
-                source,
-                voice,
-                self.BACKEND_PROVIDER,
-                available_voices,
-            )
+        logger.warning(
+            "Ignoring unsupported %s %r for backend=%r; expected one of %s",
+            source,
+            voice,
+            self.BACKEND_PROVIDER,
+            available_voices,
+        )
         return fallback
 
     @abstractmethod
@@ -380,7 +365,15 @@ class OpenAICompatibleRealtimeHandler(ConversationHandler, ABC):
                     voice=self.get_current_voice(),
                 ),
             ),
-            tools=to_realtime_tools_config(tool_specs),
+            tools=[
+                RealtimeFunctionToolParam(
+                    type="function",
+                    name=spec["name"],
+                    description=spec["description"],
+                    parameters=spec["parameters"],
+                )
+                for spec in tool_specs
+            ],
             tool_choice="auto",
         )
         model_name = self._get_model_name()
@@ -482,12 +475,8 @@ class OpenAICompatibleRealtimeHandler(ConversationHandler, ABC):
                 except Exception as exc:
                     logger.warning("Live update failed; will restart session: %s", exc)
 
-            try:
-                await self._restart_session()
-                return "Applied personality and restarted realtime session."
-            except Exception as exc:
-                logger.warning("Failed to restart session after apply: %s", exc)
-                return "Applied personality. Will take effect on next connection."
+            await self._restart_session()
+            return "Applied personality and restarted realtime session."
 
         logger.info(
             "Applied personality recorded: %s (no live connection; will apply on next session)",
@@ -558,11 +547,6 @@ class OpenAICompatibleRealtimeHandler(ConversationHandler, ABC):
                 finally:
                     self.connection = None
 
-            # Ensure we have a client (start_up must have run once)
-            if getattr(self, "client", None) is None:
-                logger.warning("Cannot restart: realtime client not initialized yet.")
-                return
-
             # Fire-and-forget new session and wait briefly for connection
             self._connected_event.clear()
             self.client = await self._build_realtime_client()
@@ -575,9 +559,9 @@ class OpenAICompatibleRealtimeHandler(ConversationHandler, ABC):
         except Exception as e:
             logger.warning("_restart_session failed: %s", e)
 
-    async def _safe_response_create(self, **kwargs: Any) -> None:
-        """Enqueue response.create() kwargs for _response_sender_loop() without blocking the caller."""
-        await self._pending_responses.put(kwargs)
+    async def _safe_response_create(self) -> None:
+        """Enqueue a response.create() request for _response_sender_loop() without blocking the caller."""
+        await self._pending_responses.put(None)
 
     async def interrupt(self) -> None:
         """Stop playback and cancel the response still being generated."""
@@ -644,17 +628,11 @@ class OpenAICompatibleRealtimeHandler(ConversationHandler, ABC):
         5. If the server rejected with active_response, retries from step 1.
         """
         while self.connection:
-            try:
-                kwargs = await self._pending_responses.get()
-            except asyncio.CancelledError:
-                return
+            await self._pending_responses.get()
 
-            # Parallel tool calls enqueue duplicate empty requests; coalesce to one.
-            while not kwargs and not self._pending_responses.empty():
-                try:
-                    self._pending_responses.get_nowait()
-                except asyncio.QueueEmpty:
-                    break
+            # Parallel tool calls enqueue duplicate requests; coalesce to one.
+            while not self._pending_responses.empty():
+                self._pending_responses.get_nowait()
 
             sent = False
             max_retries = 5
@@ -675,7 +653,7 @@ class OpenAICompatibleRealtimeHandler(ConversationHandler, ABC):
                 self._last_response_rejected = False
                 self._response_started_or_rejected_event.clear()
                 try:
-                    await self.connection.response.create(**kwargs)
+                    await self.connection.response.create()
                 except Exception as e:
                     logger.debug("_response_sender_loop: send failed: %s", e)
                     self._response_done_event.set()
@@ -998,7 +976,7 @@ class OpenAICompatibleRealtimeHandler(ConversationHandler, ABC):
                         if event.response_id in self._discarded_response_ids:
                             continue
                         self._mark_activity("assistant_transcript_done")
-                        logger.debug(f"Assistant transcript: {event.transcript}")
+                        logger.debug("Assistant transcript: %s", event.transcript)
                         await self.output_queue.put(
                             AdditionalOutputs({"role": "assistant", "content": event.transcript})
                         )
@@ -1114,7 +1092,6 @@ class OpenAICompatibleRealtimeHandler(ConversationHandler, ABC):
                     except asyncio.CancelledError:
                         pass
 
-                # Stop background tool manager tasks (listener + cleanup) in all paths.
                 await self.tool_manager.shutdown()
 
     async def receive(self, frame: tuple[int, AudioArray]) -> None:
@@ -1184,7 +1161,6 @@ class OpenAICompatibleRealtimeHandler(ConversationHandler, ABC):
         # Unblock the response sender worker so it can exit
         self._response_done_event.set()
 
-        # Stop background tool manager tasks (listener + cleanup)
         await self.tool_manager.shutdown()
 
         await self._cancel_partial_transcript_task()
@@ -1201,10 +1177,7 @@ class OpenAICompatibleRealtimeHandler(ConversationHandler, ABC):
                 self._connected_event.clear()
 
         while not self.output_queue.empty():
-            try:
-                self.output_queue.get_nowait()
-            except asyncio.QueueEmpty:
-                break
+            self.output_queue.get_nowait()
 
     async def get_available_voices(self) -> list[str]:
         """Return the available voices for this provider."""

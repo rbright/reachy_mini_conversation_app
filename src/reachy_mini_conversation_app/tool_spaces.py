@@ -28,6 +28,7 @@ from reachy_mini_conversation_app.mcp_client import (
 )
 from reachy_mini_conversation_app.profile_store import DEFAULT_PROFILE_NAME, list_profile_names
 from reachy_mini_conversation_app.profile_toolsets import (
+    TERMINAL_EXTERNAL_CONTENT_DIRECTORY,
     ProfileToolsets,
     enable_profile_tools,
     read_profile_toolsets,
@@ -44,7 +45,6 @@ logger = logging.getLogger(__name__)
 
 INSTALLED_TOOL_SPACES_FILENAME = "installed_tool_spaces.json"
 INSTALLED_TOOL_SPACES_VERSION = 3
-TERMINAL_EXTERNAL_CONTENT_DIRECTORY = Path("external_content")
 _MANIFEST_LOCK = threading.RLock()
 # Bundled Pollen Spaces seeded when no manifest exists, so startup needs no Hugging Face discovery.
 PREINSTALLED_TOOL_SPACE_SPECS = {
@@ -250,7 +250,6 @@ def get_installed_tool_spaces_path(instance_path: str | Path | None) -> Path:
 
 
 def _preinstalled_space(slug: str) -> InstalledToolSpace:
-    """Build one bundled Pollen Space as a manifest entry with its tools cached from static specs."""
     alias = normalize_space_alias(slug)
     return InstalledToolSpace(
         slug=slug,
@@ -481,11 +480,10 @@ def _restore_profile_toolsets(
     toolsets: ProfileToolsets,
     settings_existed: bool,
 ) -> None:
-    settings_path = get_profile_toolsets_path(instance_path)
     if settings_existed:
         write_profile_toolsets(instance_path, toolsets)
     else:
-        settings_path.unlink(missing_ok=True)
+        get_profile_toolsets_path(instance_path).unlink(missing_ok=True)
 
 
 def validate_space_slug(slug: str) -> str:

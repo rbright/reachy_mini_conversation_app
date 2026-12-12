@@ -330,6 +330,7 @@ def _setup_profile(tmp_path: Path, profile: str, default_tools: list[str] | None
 def _mock_add(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("reachy_mini_conversation_app.profile_store.DEFAULT_PROFILES_DIRECTORY", tmp_path)
+    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", tmp_path)
     _mock_public_space_discovery(monkeypatch)
 
 
@@ -341,7 +342,6 @@ def test_tool_spaces_add_enables_in_active_profile_by_default(
     _mock_add(monkeypatch, tmp_path)
     profile_path = _setup_profile(tmp_path, "default", ["dance"])
     original_profile = profile_path.read_text(encoding="utf-8")
-    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", tmp_path)
     monkeypatch.setattr(config_mod.config, "REACHY_MINI_CUSTOM_PROFILE", None)
 
     assert _run_cli(monkeypatch, ["app", "tool-spaces", "add", SEARCH_SPACE_SLUG]) == 0
@@ -359,7 +359,6 @@ def test_tool_spaces_remove_disables_tools_in_profile(
     _mock_add(monkeypatch, tmp_path)
     profile_path = _setup_profile(tmp_path, "default", ["dance"])
     original_profile = profile_path.read_text(encoding="utf-8")
-    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", tmp_path)
     monkeypatch.setattr(config_mod.config, "REACHY_MINI_CUSTOM_PROFILE", None)
 
     assert _run_cli(monkeypatch, ["app", "tool-spaces", "add", SEARCH_SPACE_SLUG]) == 0
@@ -380,7 +379,6 @@ def test_tool_spaces_add_install_only_skips_profile_toolset(
     _mock_add(monkeypatch, tmp_path)
     profile_path = _setup_profile(tmp_path, "default", ["dance"])
     original_profile = profile_path.read_text(encoding="utf-8")
-    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", tmp_path)
 
     assert _run_cli(monkeypatch, ["app", "tool-spaces", "add", SEARCH_SPACE_SLUG, "--install-only"]) == 0
 
@@ -399,7 +397,6 @@ def test_tool_spaces_add_profile_flag_enables_in_specified_profile(
     canary_profile_path = _setup_profile(tmp_path, "canary", ["move_head"])
     original_default_profile = default_profile_path.read_text(encoding="utf-8")
     original_canary_profile = canary_profile_path.read_text(encoding="utf-8")
-    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", tmp_path)
     monkeypatch.setattr(config_mod.config, "REACHY_MINI_CUSTOM_PROFILE", "default")
 
     assert _run_cli(monkeypatch, ["app", "tool-spaces", "add", SEARCH_SPACE_SLUG, "--profile", "canary"]) == 0
@@ -420,7 +417,6 @@ def test_tool_space_install_profile_failure_leaves_manifest_unchanged(
     _mock_add(monkeypatch, tmp_path)
     _setup_profile(tmp_path, "guide", ["dance"])
     instance_path = tmp_path / "instance"
-    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", tmp_path)
     monkeypatch.setattr(
         "reachy_mini_conversation_app.tool_spaces.enable_profile_tools",
         MagicMock(side_effect=OSError("profile store unavailable")),
@@ -441,7 +437,6 @@ def test_tool_space_install_manifest_failure_rolls_back_profile(
     _mock_add(monkeypatch, tmp_path)
     _setup_profile(tmp_path, "guide", ["dance"])
     instance_path = tmp_path / "instance"
-    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", tmp_path)
     monkeypatch.setattr(
         "reachy_mini_conversation_app.tool_spaces.write_installed_tool_spaces",
         MagicMock(side_effect=OSError("manifest store unavailable")),
@@ -462,7 +457,6 @@ def test_tool_space_install_rollback_does_not_overwrite_concurrent_profile_save(
     _mock_add(monkeypatch, tmp_path)
     _setup_profile(tmp_path, "guide", ["dance"])
     instance_path = tmp_path / "instance"
-    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", tmp_path)
     manifest_write_started = threading.Event()
     release_manifest_write = threading.Event()
     profile_save_started = threading.Event()
@@ -507,7 +501,6 @@ def test_tool_space_remove_manifest_failure_rolls_back_profiles(
     _setup_profile(tmp_path, "default", ["dance"])
     _setup_profile(tmp_path, "guide", ["dance"])
     instance_path = tmp_path / "instance"
-    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", tmp_path)
     install_tool_space(SEARCH_SPACE_SLUG, instance_path, profile="guide")
     monkeypatch.setattr(
         "reachy_mini_conversation_app.tool_spaces.write_installed_tool_spaces",

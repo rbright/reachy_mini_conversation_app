@@ -1,5 +1,5 @@
 /**
- * Conversation orb: SSE-driven state machine → CSS data-state attribute.
+ * Conversation orb: activity-driven state machine → CSS data-state attribute.
  * The root is a <button> - the talk view uses it as the mic toggle.
  */
 

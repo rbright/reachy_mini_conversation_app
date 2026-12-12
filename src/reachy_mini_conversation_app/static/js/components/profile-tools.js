@@ -6,7 +6,7 @@ import {
   resetProfileTools,
   saveProfileTools,
 } from "../api.js";
-import { h, prettifyProfileName, prettifyToolName, profileOptions } from "../ui.js";
+import { h, prettifyProfileName, prettifyToolName, profileOptions, settingsField } from "../ui.js";
 import { confirmDialog } from "./confirm-dialog.js";
 
 export function buildProfileToolsSection({ signal, initialProfile = null, onProfileChanged } = {}) {
@@ -42,12 +42,7 @@ export function buildProfileToolsSection({ signal, initialProfile = null, onProf
       { class: "settings-hint settings-section-intro" },
       "Choose exactly what each personality can use. Installed Tool Spaces stay off until selected."
     ),
-    h(
-      "label",
-      { class: "settings-field" },
-      h("span", { class: "settings-label" }, "Configure for"),
-      profileSelect
-    ),
+    settingsField("Configure for", profileSelect),
     summary,
     toolGroups,
     h("div", { class: "settings-actions settings-toolset-actions" }, resetButton, saveButton),

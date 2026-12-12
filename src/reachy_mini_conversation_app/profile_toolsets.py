@@ -154,11 +154,10 @@ def clear_profile_tool_override(
             return False
 
         del profiles[profile_name]
-        settings_path = get_profile_toolsets_path(instance_path)
         if profiles:
             write_profile_toolsets(instance_path, ProfileToolsets(profiles=profiles))
-        elif settings_path.exists():
-            settings_path.unlink()
+        else:
+            get_profile_toolsets_path(instance_path).unlink(missing_ok=True)
         return True
 
 

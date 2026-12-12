@@ -30,8 +30,6 @@ def _reload_core_tools() -> ModuleType:
     for module_name in list(sys.modules):
         if module_name.startswith("reachy_mini_conversation_app.tools."):
             sys.modules.pop(module_name, None)
-
-    sys.modules.pop("reachy_mini_conversation_app.tools.core_tools", None)
     return importlib.import_module("reachy_mini_conversation_app.tools.core_tools")
 
 
@@ -252,19 +250,11 @@ def test_initialize_tools_survives_a_corrupt_installed_spaces_manifest(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """A damaged manifest should cost the Space tools, not the whole tool registry.
-
-    `read_installed_tool_spaces` raises RuntimeError for a malformed payload and
-    ValueError straight out of `validate_space_slug` / `validate_space_mcp_url`
-    for a bad entry (see the reader's own tests). Either one used to propagate
-    out of tool initialization, so a single bad character in the manifest left
-    the app with no tools at all instead of just no Space tools.
-    """
+    """A damaged manifest should cost the Space tools, not the whole tool registry."""
     monkeypatch.chdir(tmp_path)
     _mcp_profile(tmp_path, monkeypatch)
 
-    # A well-formed envelope whose entry trips the URL validator (ValueError),
-    # which is the path that no exception handler covered.
+    # A well-formed envelope whose entry trips the URL validator, which raises ValueError, not RuntimeError.
     manifest_path = tmp_path / "external_content" / "installed_tool_spaces.json"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(

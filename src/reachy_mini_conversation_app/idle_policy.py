@@ -44,23 +44,11 @@ class IdleToolCandidate:
     args_factory: Callable[[], dict[str, Any]]
 
 
-def _no_args() -> dict[str, Any]:
-    return {}
-
-
-def _idle_do_nothing_args() -> dict[str, Any]:
-    return {"reason": "random idle policy selected stillness"}
-
-
-def _move_head_args() -> dict[str, Any]:
-    return {"direction": random.choice(tuple(MoveHead.DELTAS))}
-
-
 _IDLE_TOOL_CANDIDATES: Final[tuple[IdleToolCandidate, ...]] = (
-    IdleToolCandidate(IdleDoNothing, 0.60, _idle_do_nothing_args),
-    IdleToolCandidate(Dance, 0.16, _no_args),
-    IdleToolCandidate(PlayEmotion, 0.16, _no_args),
-    IdleToolCandidate(MoveHead, 0.08, _move_head_args),
+    IdleToolCandidate(IdleDoNothing, 0.60, lambda: {"reason": "random idle policy selected stillness"}),
+    IdleToolCandidate(Dance, 0.16, dict),
+    IdleToolCandidate(PlayEmotion, 0.16, dict),
+    IdleToolCandidate(MoveHead, 0.08, lambda: {"direction": random.choice(tuple(MoveHead.DELTAS))}),
 )
 
 

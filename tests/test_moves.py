@@ -37,6 +37,13 @@ def _wait_for(predicate: Callable[[], bool], timeout: float = 1.0) -> bool:
     return False
 
 
+def _posed_robot() -> MagicMock:
+    robot = MagicMock()
+    robot.get_current_head_pose.return_value = np.eye(4)
+    robot.get_current_joint_positions.return_value = ([0.0] * 6, [0.0, 0.0])
+    return robot
+
+
 def test_stop_can_skip_neutral_reset(monkeypatch: pytest.MonkeyPatch) -> None:
     """Sleep shutdown should stop the movement loop without undoing the sleep pose."""
     robot = MagicMock()
@@ -61,28 +68,23 @@ def test_stop_can_skip_neutral_reset(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_listening_applies_immediately_and_preserves_queued_changes(monkeypatch: pytest.MonkeyPatch) -> None:
     """Listening starts immediately, and rapid queued changes retain their order."""
-    robot = MagicMock()
-    robot.get_current_head_pose.return_value = np.eye(4)
-    robot.get_current_joint_positions.return_value = ([0.0] * 6, [0.0, 0.0])
-    manager = MovementManager(robot)
+    manager = MovementManager(MagicMock())
     monkeypatch.setattr(manager, "_now", lambda: 0.0)
     manager.set_listening(True)
-    manager._poll_signals(0.0)
+    manager._poll_signals()
     assert manager.get_status()["is_listening"]
     assert manager._calculate_blended_antennas((0.7, -0.7)) == (0.0, 0.0)
 
     manager.set_listening(False)
     manager.set_listening(True)
     manager.set_listening(False)
-    manager._poll_signals(0.0)
+    manager._poll_signals()
     assert not manager.get_status()["is_listening"]
 
 
 def test_head_tracking_follows_speaking() -> None:
     """Once enabled, tracking owns the head when idle and releases it while the assistant speaks."""
-    robot = MagicMock()
-    robot.get_current_head_pose.return_value = np.eye(4)
-    robot.get_current_joint_positions.return_value = ([0.0] * 6, [0.0, 0.0])
+    robot = _posed_robot()
     manager = MovementManager(robot)
     manager.start()
     try:
@@ -108,9 +110,7 @@ def test_head_tracking_follows_speaking() -> None:
 
 def test_head_tracking_can_restart_after_movement_manager_restart() -> None:
     """Restarting the movement manager must allow tracking to be enabled again."""
-    robot = MagicMock()
-    robot.get_current_head_pose.return_value = np.eye(4)
-    robot.get_current_joint_positions.return_value = ([0.0] * 6, [0.0, 0.0])
+    robot = _posed_robot()
     manager = MovementManager(robot)
 
     manager.start()
@@ -137,7 +137,6 @@ def test_reset_pose_to_neutral_clears_cached_motion() -> None:
     manager.reset_pose_to_neutral()
 
     expected_head = create_head_pose(0, 0, 0, 0, 0, 0, degrees=True)
-    assert manager.state.last_primary_pose is not None
     np.testing.assert_allclose(manager.state.last_primary_pose[0], expected_head)
     assert manager.state.last_primary_pose[1:] == ((0.0, 0.0), 0.0)
     status_pose = manager.get_status()["last_commanded_pose"]
@@ -234,15 +233,14 @@ def test_is_idle_reflects_listening_and_activity() -> None:
 def test_handle_command_queue_and_clear() -> None:
     """queue_move appends real moves, ignores bad payloads, and clear empties the queue."""
     manager = MovementManager(MagicMock())
-    now = manager._now()
     move = GotoQueueMove(target_head_pose=create_head_pose(0, 0, 0, 0, 0, 0, degrees=True))
 
-    manager._handle_command("queue_move", move, now)
+    manager._handle_command("queue_move", move)
     assert list(manager.move_queue) == [move]
 
-    manager._handle_command("queue_move", "not-a-move", now)
+    manager._handle_command("queue_move", "not-a-move")
     assert list(manager.move_queue) == [move]
 
-    manager._handle_command("clear_queue", None, now)
+    manager._handle_command("clear_queue", None)
     assert len(manager.move_queue) == 0
     assert manager.state.current_move is None

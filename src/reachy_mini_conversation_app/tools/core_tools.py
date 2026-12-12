@@ -19,7 +19,7 @@ from reachy_mini_conversation_app.tool_spaces import build_remote_client, read_i
 from reachy_mini_conversation_app.profile_store import DEFAULT_PROFILE_NAME
 from reachy_mini_conversation_app.vault_session import VaultSession
 from reachy_mini_conversation_app.profile_toolsets import read_profile_tool_names
-from reachy_mini_conversation_app.tools.tool_constants import SystemTool
+from reachy_mini_conversation_app.tools.tool_constants import TOOL_CANCELLED_ERROR, SystemTool
 
 
 if TYPE_CHECKING:
@@ -462,7 +462,7 @@ async def _dispatch_tool_call(tool_name: str, args: dict[str, Any], deps: ToolDe
         return await tool(deps, **args)
     except asyncio.CancelledError:
         logger.info("Tool cancelled: %s", tool_name)
-        return {"error": "Tool cancelled"}
+        return {"error": TOOL_CANCELLED_ERROR}
     except Exception as e:
         msg = f"{type(e).__name__}: {e}"
         logger.exception("Tool error in %s: %s", tool_name, msg)

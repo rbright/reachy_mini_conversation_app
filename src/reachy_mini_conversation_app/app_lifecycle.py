@@ -24,7 +24,6 @@ if TYPE_CHECKING:
 
 
 _STOP_CURRENT_APP_PATH = "/api/apps/stop-current-app"
-_STOP_CURRENT_APP_TIMEOUT_S = 2.0
 _SLEEP_HEAD_TRANSLATION_TOLERANCE_M = 0.05
 _SLEEP_HEAD_ROTATION_TOLERANCE_RAD = 0.35
 
@@ -83,12 +82,7 @@ def initialize_tools_with_default_fallback(
 def request_stop_current_app(robot: ReachyMini, logger: logging.Logger) -> bool:
     """Request the Reachy Mini daemon to stop the current app."""
     try:
-        daemon_request(
-            robot,
-            _STOP_CURRENT_APP_PATH,
-            method="POST",
-            timeout_s=_STOP_CURRENT_APP_TIMEOUT_S,
-        )
+        daemon_request(robot, _STOP_CURRENT_APP_PATH, method="POST")
     except DaemonApiError as e:
         # The daemon uses this detail for STOPPING, DONE, and no current app.
         if e.status_code == 400 and e.detail == "No app is currently running":

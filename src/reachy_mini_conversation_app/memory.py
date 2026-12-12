@@ -155,7 +155,7 @@ def add_memory_fact(instance_path: str | Path | None, text: str) -> MemoryFact |
             return existing
 
         fact = MemoryFact(id=_make_id(), text=normalized, created_at=_now_ms())
-        _write_memory_file(path, [fact, *facts][:MAX_FACTS])
+        _write_memory_file(path, [fact, *facts])
         return fact
 
 

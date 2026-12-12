@@ -206,14 +206,11 @@ def resolve_emotion_name(requested_emotion: object, available_emotions: list[str
     if exact_move in _ALLOWED_MOVE_NAMES:
         return exact_move
 
-    intent = normalized if normalized in _INTENT_TO_MOVES else None
-    if intent is None:
-        intent = _keyword_intent(normalized)
-
+    intent = normalized if normalized in _INTENT_TO_MOVES else _keyword_intent(normalized)
     if intent is None:
         return None
 
-    for candidate in _INTENT_TO_MOVES.get(intent, ()):
+    for candidate in _INTENT_TO_MOVES[intent]:
         if candidate in available_emotions:
             return candidate
     return None
@@ -273,9 +270,7 @@ class PlayEmotion(Tool):
                 logger.info("play_emotion: %r did not resolve; using random curated", requested_emotion)
                 emotion_name = random_curated_emotion(emotion_names)
 
-            movement_manager = deps.movement_manager
-            emotion_move = EmotionQueueMove(emotion_name, library)
-            movement_manager.queue_move(emotion_move)
+            deps.movement_manager.queue_move(EmotionQueueMove(emotion_name, library))
 
             return {"status": "queued", "emotion": emotion_name}
 

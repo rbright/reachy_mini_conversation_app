@@ -10,13 +10,14 @@ import {
   untilReady,
 } from "../api.js";
 import { AVATAR_BY_PROFILE, ROUTES, avatarFor } from "../constants.js";
-import { $, h, prettifyProfileName, stripUserPrefix } from "../ui.js";
+import { h, prettifyProfileName, stripUserPrefix } from "../ui.js";
 import { openProfileModal } from "../components/profile-modal.js";
 import { confirmDialog } from "../components/confirm-dialog.js";
 import { setPendingApply } from "../pending-apply.js";
 import { setPersonality } from "../personality-badge.js";
 
 export async function mountHomeView({ outlet, signal, navigate }) {
+  const grid = h("div", { class: "personality-grid", role: "list" }, h("p", { class: "muted" }, "Loading…"));
   const view = h(
     "section",
     { class: "view view--home" },
@@ -30,11 +31,10 @@ export async function mountHomeView({ outlet, signal, navigate }) {
         "Pick how Reachy Mini should think and talk. Tap a card to start a conversation."
       )
     ),
-    h("div", { class: "personality-grid", role: "list" }, h("p", { class: "muted" }, "Loading…"))
+    grid
   );
   outlet.replaceChildren(view);
 
-  const grid = $(".personality-grid", view);
   const status = h("p", { class: "view-status", role: "status", "aria-live": "polite" });
   view.appendChild(status);
 
@@ -93,18 +93,12 @@ export async function mountHomeView({ outlet, signal, navigate }) {
   }
 
   function handleSelection(name) {
-    if (name === current) {
-      setPersonality(name);
-      setPendingApply(null);
-      navigate(ROUTES.TALK);
-      return;
-    }
     // Optimistic header update so the badge already reads the chosen
     // personality while the apply request is still in flight.
     setPersonality(name);
     // Fire-and-forget: hand the apply promise to talk.js so the user sees
     // the orb in CONNECTING immediately instead of waiting on home.
-    setPendingApply({ name, promise: applyPersonality(name, { persist: false }) });
+    setPendingApply(name === current ? null : { name, promise: applyPersonality(name, { persist: false }) });
     navigate(ROUTES.TALK);
   }
 
@@ -240,25 +234,23 @@ function buildPersonalityCard({ name, isActive, disabled, onSelect, onManageTool
   const slot = h(
     "div",
     {
-      class: ["personality-card-slot", isActive && "is-active", onManageTools && "has-tools-action"],
+      class: ["personality-card-slot", isActive && "is-active", "has-tools-action"],
       role: "listitem",
     },
     card
   );
-  if (onManageTools) {
-    slot.appendChild(
-      h(
-        "button",
-        {
-          type: "button",
-          class: "personality-card__tools",
-          "aria-label": `Manage tools for ${prettifyProfileName(name)}`,
-          onClick: onManageTools,
-        },
-        "Manage tools"
-      )
-    );
-  }
+  slot.appendChild(
+    h(
+      "button",
+      {
+        type: "button",
+        class: "personality-card__tools",
+        "aria-label": `Manage tools for ${prettifyProfileName(name)}`,
+        onClick: onManageTools,
+      },
+      "Manage tools"
+    )
+  );
   if (onDelete) slot.appendChild(buildDeleteButton({ name, onDelete: () => onDelete(slot) }));
   if (onEdit) slot.appendChild(buildEditButton({ name, onEdit }));
   return slot;

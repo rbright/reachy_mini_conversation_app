@@ -50,10 +50,10 @@ function boot() {
 
   const router = createRouter(
     {
-      [ROUTES.TALK]: (ctx) => mountTalkView(ctx),
+      [ROUTES.TALK]: mountTalkView,
       [ROUTES.PERSONALITIES]: (ctx) => mountHomeView({ ...ctx, navigate: router.navigate }),
-      [ROUTES.SETTINGS]: (ctx) => mountSettingsView(ctx),
-      [ROUTES.TOOLS]: (ctx) => mountToolsView(ctx),
+      [ROUTES.SETTINGS]: mountSettingsView,
+      [ROUTES.TOOLS]: mountToolsView,
     },
     { fallback: ROUTES.TALK, outlet, onRouteChange: syncHeaderForRoute }
   );

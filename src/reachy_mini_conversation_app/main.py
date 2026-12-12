@@ -22,7 +22,20 @@ from reachy_mini_conversation_app.utils import (
     setup_logger,
     log_connection_troubleshooting,
 )
-from reachy_mini_conversation_app.config import resolve_instance_path
+from reachy_mini_conversation_app.config import (
+    OPENAI_BACKEND,
+    HF_LOCAL_CONNECTION_MODE,
+    config,
+    set_instance_path,
+    get_backend_choice,
+    resolve_instance_path,
+    resolve_wake_word_settings,
+    get_hf_connection_selection,
+    resolve_app_timeout_minutes,
+    refresh_runtime_config_from_env,
+)
+from reachy_mini_conversation_app.settings_store import load_settings_into_runtime
+from reachy_mini_conversation_app.startup_settings import StartupSettings, load_startup_settings_into_runtime
 
 
 if TYPE_CHECKING:
@@ -138,22 +151,6 @@ def run(
     # Putting these dependencies here makes the dashboard faster to load when the conversation app is installed
     from reachy_mini_conversation_app import obsidian_sync
     from reachy_mini_conversation_app.moves import MovementManager
-    from reachy_mini_conversation_app.config import (
-        OPENAI_BACKEND,
-        HF_LOCAL_CONNECTION_MODE,
-        config,
-        set_instance_path,
-        get_backend_choice,
-        resolve_wake_word_settings,
-        get_hf_connection_selection,
-        resolve_app_timeout_minutes,
-        refresh_runtime_config_from_env,
-    )
-    from reachy_mini_conversation_app.settings_store import load_settings_into_runtime
-    from reachy_mini_conversation_app.startup_settings import (
-        StartupSettings,
-        load_startup_settings_into_runtime,
-    )
 
     logger = setup_logger(args.debug)
     logger.info("Starting Reachy Mini Conversation App")

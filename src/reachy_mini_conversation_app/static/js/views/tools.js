@@ -52,7 +52,7 @@ export async function mountToolsView({ outlet, signal, searchParams, setLeaveGua
   await Promise.all([profileToolsSection.refresh(), toolSpacesSection.refresh()]);
 }
 
-function buildToolSpacesSection({ signal, onBeforeChange, onChanged } = {}) {
+function buildToolSpacesSection({ signal, onBeforeChange, onChanged }) {
   const slugInput = h("input", {
     id: "tool-space-slug",
     type: "text",
@@ -107,6 +107,26 @@ function buildToolSpacesSection({ signal, onBeforeChange, onChanged } = {}) {
     });
   }
 
+  /** Send an add or remove request and render its result; the status line shows progress and failure. */
+  async function submit(pendingText, request, doneText, failurePrefix, busyLabel) {
+    status.classList.remove("is-error");
+    status.textContent = pendingText;
+    setBusy(true, busyLabel);
+    try {
+      const result = await request();
+      if (signal.aborted) return;
+      render(result);
+      status.textContent = result?.message || doneText;
+      await onChanged();
+    } catch (error) {
+      if (signal.aborted) return;
+      status.textContent = `${failurePrefix}: ${describeError(error)}`;
+      status.classList.add("is-error");
+    } finally {
+      if (!signal.aborted) setBusy(false);
+    }
+  }
+
   function render(payload) {
     editable = payload?.editable !== false;
     const spaces = Array.isArray(payload?.spaces) ? payload.spaces : [];
@@ -128,7 +148,7 @@ function buildToolSpacesSection({ signal, onBeforeChange, onChanged } = {}) {
         "Remove"
       );
       removeButton.addEventListener("click", async () => {
-        if (onBeforeChange && !(await onBeforeChange())) return;
+        if (!(await onBeforeChange())) return;
         const confirmed = await confirmDialog({
           title: "Remove Tool Space?",
           message: `Removing “${space.slug}” disables its tools in every personality.`,
@@ -136,24 +156,13 @@ function buildToolSpacesSection({ signal, onBeforeChange, onChanged } = {}) {
           danger: true,
           signal,
         });
-        if (!confirmed || signal?.aborted) return;
-
-        status.classList.remove("is-error");
-        status.textContent = `Removing “${space.slug}”…`;
-        setBusy(true);
-        try {
-          const result = await removeToolSpace(space.slug);
-          if (signal?.aborted) return;
-          render(result);
-          status.textContent = result?.message || `Removed “${space.slug}”.`;
-          await onChanged?.();
-        } catch (error) {
-          if (signal?.aborted) return;
-          status.textContent = `Failed to remove: ${describeError(error)}`;
-          status.classList.add("is-error");
-        } finally {
-          if (!signal?.aborted) setBusy(false);
-        }
+        if (!confirmed || signal.aborted) return;
+        await submit(
+          `Removing “${space.slug}”…`,
+          () => removeToolSpace(space.slug),
+          `Removed “${space.slug}”.`,
+          "Failed to remove"
+        );
       });
       list.appendChild(
         h(
@@ -178,25 +187,18 @@ function buildToolSpacesSection({ signal, onBeforeChange, onChanged } = {}) {
     if (addButton.disabled) return;
     const slug = slugInput.value.trim();
     if (!slug) return;
-    if (onBeforeChange && !(await onBeforeChange())) return;
-
-    status.classList.remove("is-error");
-    status.textContent = `Checking “${slug}”…`;
-    setBusy(true, "Checking Space…");
-    try {
-      const result = await addToolSpace(slug);
-      if (signal?.aborted) return;
-      slugInput.value = "";
-      render(result);
-      status.textContent = result?.message || `Added “${slug}”.`;
-      await onChanged?.();
-    } catch (error) {
-      if (signal?.aborted) return;
-      status.textContent = `Failed to add: ${describeError(error)}`;
-      status.classList.add("is-error");
-    } finally {
-      if (!signal?.aborted) setBusy(false);
-    }
+    if (!(await onBeforeChange())) return;
+    await submit(
+      `Checking “${slug}”…`,
+      async () => {
+        const result = await addToolSpace(slug);
+        if (!signal.aborted) slugInput.value = "";
+        return result;
+      },
+      `Added “${slug}”.`,
+      "Failed to add",
+      "Checking Space…"
+    );
   });
 
   return {
@@ -204,10 +206,10 @@ function buildToolSpacesSection({ signal, onBeforeChange, onChanged } = {}) {
     async refresh() {
       try {
         const payload = await listToolSpaces();
-        if (signal?.aborted) return;
+        if (signal.aborted) return;
         render(payload);
       } catch (error) {
-        if (signal?.aborted) return;
+        if (signal.aborted) return;
         list.replaceChildren(
           h("p", { class: "settings-status is-error" }, `Could not load Tool Spaces: ${describeError(error)}`)
         );

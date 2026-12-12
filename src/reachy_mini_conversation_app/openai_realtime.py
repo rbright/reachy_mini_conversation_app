@@ -42,6 +42,4 @@ class OpenAIRealtimeHandler(OpenAICompatibleRealtimeHandler):
         api_key = (config.OPENAI_API_KEY or "").strip()
         if not api_key:
             raise RuntimeError("OPENAI_API_KEY is not configured")
-
-        self._realtime_connect_query = {}
         return AsyncOpenAI(api_key=api_key)

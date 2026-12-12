@@ -79,28 +79,25 @@ class PersonalityOps:
         self._get_voices = get_voices
         self._get_current_voice = get_current_voice
         self._change_voice = change_voice
-        self._startup_choice = self._configured_startup_choice()
-
-    def _configured_startup_choice(self) -> str:
         try:
-            if self._get_persisted_personality is not None:
-                persisted = self._get_persisted_personality()
-                if persisted:
-                    return canonical_profile_name(persisted)
-            return canonical_profile_name(config.REACHY_MINI_CUSTOM_PROFILE)
+            self._startup_choice = self._persisted_choice() or self._current_choice()
         except Exception as exc:
             logger.warning("Failed to read configured startup personality: %s", exc)
-            return DEFAULT_PROFILE_NAME
+            self._startup_choice = DEFAULT_PROFILE_NAME
+
+    def _persisted_choice(self) -> str | None:
+        if self._get_persisted_personality is None:
+            return None
+        persisted = self._get_persisted_personality()
+        return canonical_profile_name(persisted) if persisted else None
 
     def _startup_choice_value(self) -> str:
         try:
-            if self._get_persisted_personality is not None:
-                persisted = self._get_persisted_personality()
-                if persisted:
-                    return canonical_profile_name(persisted)
+            persisted = self._persisted_choice()
         except Exception as exc:
             logger.warning("Failed to read persisted startup personality: %s", exc)
-        return self._startup_choice
+            persisted = None
+        return persisted or self._startup_choice
 
     def _current_choice(self) -> str:
         return canonical_profile_name(config.REACHY_MINI_CUSTOM_PROFILE)

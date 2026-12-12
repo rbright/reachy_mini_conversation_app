@@ -17,7 +17,7 @@ from reachy_mini_conversation_app.tools.core_tools import (
     dispatch_tool_call,
     dispatch_tool_call_with_manager,
 )
-from reachy_mini_conversation_app.tools.tool_constants import SYSTEM_TOOL_NAMES, ToolState
+from reachy_mini_conversation_app.tools.tool_constants import SYSTEM_TOOL_NAMES, TOOL_CANCELLED_ERROR, ToolState
 
 
 logger = logging.getLogger(__name__)
@@ -132,7 +132,7 @@ class BackgroundToolManager(BaseModel):
         error = result.get("error")
 
         if error is not None:
-            if error == "Tool cancelled":
+            if error == TOOL_CANCELLED_ERROR:
                 background_tool.status = ToolState.CANCELLED
                 logger.debug("Background tool cancelled: %s (id=%s)", background_tool.tool_name, background_tool.id)
             else:

@@ -1,4 +1,4 @@
-/* Sectioned stylesheet, scoped by class name (no global element selectors). */
+/* Sectioned stylesheet, scoped by class name. */
 
 /* 1. Tokens & reset */
 
@@ -1525,8 +1525,6 @@ button {
   display: block;
 }
 
-/* Keyframes carry both scale(1) and the rotation so the browser doesn't
-   interpolate between two different transform functions. */
 .convo-orb__indicator > .ind-spinner {
   display: block;
   place-self: center;
@@ -1616,8 +1614,6 @@ button {
 
 /* Per-state visibility & ambient animations */
 
-/* .ind-mic (idle) is never set to opacity:1 explicitly, so any
-   [data-state] rule below wins via cascade. */
 .convo-orb[data-state="idle"] .ind-mic,
 .convo-orb[data-state="muted"] .ind-mic-off,
 .convo-orb[data-state="connecting"] .ind-spinner,

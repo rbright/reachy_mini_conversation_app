@@ -135,7 +135,7 @@ async def test_clear_audio_queue_drains_queue_in_place() -> None:
 def test_mic_reports_and_toggles_mute_state_over_rpc() -> None:
     """The mic starts live; conversation.mic exposes and flips the pause state."""
     app = FastAPI()
-    robot = SimpleNamespace(media=SimpleNamespace(audio=None, backend=None))
+    robot = _audio_robot()
     stream = LocalStream(MagicMock(), robot, settings_app=app)
     stream._init_settings_ui_if_needed()
 
@@ -152,7 +152,7 @@ def test_mic_reports_and_toggles_mute_state_over_rpc() -> None:
 def test_rest_api_is_removed_in_favor_of_rpc() -> None:
     """The /api/v1 REST + SSE surface is gone; control is JSON-RPC over /rpc."""
     app = FastAPI()
-    robot = SimpleNamespace(media=SimpleNamespace(audio=None, backend=None))
+    robot = _audio_robot()
     stream = LocalStream(MagicMock(), robot, settings_app=app)
     stream._init_settings_ui_if_needed()
     client = TestClient(app)
@@ -180,7 +180,7 @@ def test_settings_ui_detaches_framework_catch_all_before_own_routes() -> None:
     def _framework_fallback(path: str) -> None:
         raise HTTPException(status_code=404)
 
-    robot = SimpleNamespace(media=SimpleNamespace(audio=None, backend=None))
+    robot = _audio_robot()
     stream = LocalStream(MagicMock(), robot, settings_app=app)
     stream._init_settings_ui_if_needed()
     client = TestClient(app)
@@ -206,7 +206,7 @@ async def test_activity_from_rebuilt_handler_reaches_rpc_clients() -> None:
 
     rebuilt = FakeHandler()
     app = FastAPI()
-    robot = SimpleNamespace(media=SimpleNamespace(audio=None, backend=None))
+    robot = _audio_robot()
     stream = LocalStream(FakeHandler(), robot, settings_app=app, handler_factory=lambda voice: rebuilt)
     stream._init_settings_ui_if_needed()
     stream._build_handler_for_current_backend()  # rebuild re-wires the observer
@@ -232,7 +232,7 @@ def test_backend_config_requests_in_process_restart_with_handler_factory(
     app = FastAPI()
     handler = MagicMock()
     handler.shutdown = AsyncMock()
-    robot = SimpleNamespace(media=SimpleNamespace(audio=None, backend=None))
+    robot = _audio_robot()
     stream = LocalStream(
         handler,
         robot,
@@ -277,7 +277,7 @@ def test_backend_config_shutdown_runs_on_stream_loop(
     handler.shutdown = shutdown
     stream = LocalStream(
         handler,
-        SimpleNamespace(media=SimpleNamespace(audio=None, backend=None)),
+        _audio_robot(),
         settings_app=app,
         instance_path=str(tmp_path),
         handler_factory=lambda _voice: handler,
@@ -313,7 +313,7 @@ def test_backend_config_persists_local_hf_selection_and_status(
     monkeypatch.delenv("HF_REALTIME_WS_URL", raising=False)
 
     app = FastAPI()
-    robot = SimpleNamespace(media=SimpleNamespace(audio=None, backend=None))
+    robot = _audio_robot()
     stream = LocalStream(MagicMock(), robot, settings_app=app, instance_path=str(tmp_path))
     stream._init_settings_ui_if_needed()
 
@@ -400,7 +400,7 @@ def test_backend_config_persists_deployed_mode_without_clearing_local_hf_ws_url(
     monkeypatch.setenv("HF_REALTIME_WS_URL", "ws://localhost:8765/v1/realtime")
 
     app = FastAPI()
-    robot = SimpleNamespace(media=SimpleNamespace(audio=None, backend=None))
+    robot = _audio_robot()
     stream = LocalStream(MagicMock(), robot, settings_app=app, instance_path=str(tmp_path))
     stream._init_settings_ui_if_needed()
 
@@ -435,7 +435,7 @@ def test_backend_config_switches_to_saved_local_hf_connection_without_payload_ta
     monkeypatch.setenv("HF_REALTIME_WS_URL", "ws://192.168.1.42:8766/v1/realtime")
 
     app = FastAPI()
-    robot = SimpleNamespace(media=SimpleNamespace(audio=None, backend=None))
+    robot = _audio_robot()
     stream = LocalStream(MagicMock(), robot, settings_app=app, instance_path=str(tmp_path))
     stream._init_settings_ui_if_needed()
 
@@ -462,7 +462,7 @@ def test_backend_config_rejects_invalid_hf_port_zero(
     monkeypatch.setattr(config, "HF_REALTIME_WS_URL", None)
 
     app = FastAPI()
-    robot = SimpleNamespace(media=SimpleNamespace(audio=None, backend=None))
+    robot = _audio_robot()
     stream = LocalStream(MagicMock(), robot, settings_app=app, instance_path=str(tmp_path))
     stream._init_settings_ui_if_needed()
 
@@ -485,7 +485,7 @@ def test_status_reports_direct_hf_ws_url_as_ready(
     monkeypatch.setattr(config, "HF_REALTIME_WS_URL", "ws://127.0.0.1:8765/v1/realtime")
 
     app = FastAPI()
-    robot = SimpleNamespace(media=SimpleNamespace(audio=None, backend=None))
+    robot = _audio_robot()
     stream = LocalStream(MagicMock(), robot, settings_app=app, instance_path=str(tmp_path))
     stream._init_settings_ui_if_needed()
 
@@ -511,7 +511,7 @@ def test_status_reports_backend_connection_failure(
     app = FastAPI()
     handler = MagicMock()
     handler.connection = None
-    robot = SimpleNamespace(media=SimpleNamespace(audio=None, backend=None))
+    robot = _audio_robot()
     stream = LocalStream(handler, robot, settings_app=app, instance_path=str(tmp_path))
     stream._set_backend_connection_state("disconnected", RuntimeError("connect failed"))
     stream._init_settings_ui_if_needed()
@@ -791,7 +791,7 @@ async def test_startup_loop_rebuilds_handler_on_restart_request(monkeypatch: pyt
         handlers.append(handler)
         return handler
 
-    robot = SimpleNamespace(media=SimpleNamespace(audio=None, backend=None))
+    robot = _audio_robot()
     initial_handler = handler_factory(None)
     stream = LocalStream(initial_handler, robot, handler_factory=handler_factory, startup_voice="Serena")
     stream._backend_retry_delay = 0.01
@@ -919,17 +919,14 @@ def test_local_stream_persist_personality_clears_legacy_startup_env_overrides(tm
     assert "REACHY_MINI_CUSTOM_PROFILE=" not in env_text
     assert "REACHY_MINI_VOICE_OVERRIDE=" not in env_text
 
-    applied_profiles: list[str | None] = []
     monkeypatch.delenv("REACHY_MINI_CUSTOM_PROFILE", raising=False)
-    monkeypatch.setattr(
-        "reachy_mini_conversation_app.config.set_custom_profile",
-        lambda profile: applied_profiles.append(profile),
-    )
+    monkeypatch.setattr(config, "REACHY_MINI_CUSTOM_PROFILE", "mad_scientist_assistant")
 
     settings = load_startup_settings_into_runtime(tmp_path)
 
     assert settings == StartupSettings(voice="Aiden")
-    assert applied_profiles == [None]
+    assert config.REACHY_MINI_CUSTOM_PROFILE is None
+    assert "REACHY_MINI_CUSTOM_PROFILE" not in os.environ
 
 
 def test_local_stream_launch_waits_for_missing_hf_target_without_starting_media(
@@ -961,8 +958,7 @@ def test_local_stream_launch_waits_for_missing_hf_target_without_starting_media(
 
 def _bare_stream() -> LocalStream:
     """Return a LocalStream with a no-audio robot, enough for helper-method tests."""
-    robot = SimpleNamespace(media=SimpleNamespace(audio=None, backend=None))
-    return LocalStream(MagicMock(), robot)
+    return LocalStream(MagicMock(), _audio_robot())
 
 
 def test_seconds_since_activity_reads_handler() -> None:
@@ -986,7 +982,7 @@ async def test_change_voice_reports_handler_failure() -> None:
     """A failing handler voice change is surfaced as an error string, not raised."""
     handler = MagicMock()
     handler.change_voice = AsyncMock(side_effect=RuntimeError("backend down"))
-    robot = SimpleNamespace(media=SimpleNamespace(audio=None, backend=None))
+    robot = _audio_robot()
     stream = LocalStream(handler, robot)
 
     result = await stream.change_voice("Serena")

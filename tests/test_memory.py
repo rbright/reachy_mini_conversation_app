@@ -12,7 +12,6 @@ from reachy_mini_conversation_app.memory import (
     MemoryFact,
     add_memory_fact,
     list_memory_facts,
-    clear_memory_facts,
     forget_memory_fact,
     format_memory_for_prompt,
     memory_path_for_instance,
@@ -95,7 +94,6 @@ async def test_memory_tools_use_instance_storage(tmp_path: Path) -> None:
 def test_prompt_includes_memory_fragment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Session instructions should prepend saved memories for the active app instance."""
     monkeypatch.setattr(config, "REACHY_MINI_CUSTOM_PROFILE", None)
-    clear_memory_facts(tmp_path)
     add_memory_fact(tmp_path, "Prefers concise answers")
 
     instructions = prompts_mod.get_session_instructions(instance_path=tmp_path)
