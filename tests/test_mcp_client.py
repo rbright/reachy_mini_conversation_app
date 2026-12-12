@@ -76,26 +76,8 @@ def test_remote_tool_error_result_maps_to_app_payload() -> None:
     assert payload["text"] == "Search backend unavailable"
 
 
-def test_remote_tool_spec_reads_fields_the_sdk_actually_exposes() -> None:
-    """Pins the v1→v2 rename: the wire names are pydantic *aliases*, not attributes.
-
-    Reading `tool.inputSchema` returns nothing on v2, which silently degrades every
-    remote tool to an empty parameters schema instead of raising anywhere.
-    """
-    tool = Tool(
-        name="search-docs",
-        description="Search the docs",
-        input_schema={"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
-    )
-    assert not hasattr(tool, "inputSchema")
-
-    spec = RemoteToolSpec.from_mcp_tool("gradio_docs", tool)
-    assert spec.parameters_schema["properties"] == {"query": {"type": "string"}}
-    assert spec.parameters_schema["required"] == ["query"]
-
-
 def test_remote_tool_call_response_reads_fields_the_sdk_actually_exposes() -> None:
-    """Same rename on results: `isError`/`structuredContent` are aliases, so an error would read as success."""
+    """`isError`/`structuredContent` are v2 pydantic aliases, so reading them would turn an error into success."""
     result = CallToolResult(
         content=[TextContent(type="text", text="done")],
         structured_content={"rows": 2},

@@ -5,6 +5,7 @@ import threading
 from typing import Any
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
+from collections.abc import Callable
 
 import pytest
 from fastapi import FastAPI
@@ -20,6 +21,7 @@ from reachy_mini_conversation_app.tool_spaces import (
     write_installed_tool_spaces,
 )
 from reachy_mini_conversation_app.profile_store import write_profile
+from reachy_mini_conversation_app.tool_settings import RestartCallback
 from reachy_mini_conversation_app.profile_toolsets import (
     read_profile_tool_names,
     read_profile_tool_override,
@@ -81,8 +83,8 @@ def _rpc_call(client: TestClient, method: str, params: dict[str, object] | None 
 
 def _mount_rpc(
     instance_path: Path,
-    get_loop: MagicMock,
-    restart_conversation: AsyncMock,
+    get_loop: Callable[[], asyncio.AbstractEventLoop | None],
+    restart_conversation: RestartCallback,
 ) -> TestClient:
     app = FastAPI()
     rpc = JsonRpcServer()
@@ -254,17 +256,9 @@ def test_remove_tool_space_disables_its_tools_in_every_profile(
 
 def test_add_tool_space_rejects_invalid_slug_without_network_access(tmp_path: Path) -> None:
     """The UI method should only accept Hugging Face owner/Space slugs."""
-    app = FastAPI()
-    rpc = JsonRpcServer()
-    register_tool_space_methods(
-        rpc,
-        lambda: None,
-        AsyncMock(),
-        instance_path=tmp_path,
-    )
-    rpc.mount(app)
+    client = _mount_rpc(tmp_path, MagicMock(return_value=None), AsyncMock())
 
-    response = _rpc_call(TestClient(app), "tool_spaces.add", {"slug": "https://example.com/mcp"})
+    response = _rpc_call(client, "tool_spaces.add", {"slug": "https://example.com/mcp"})
 
     assert response["error"]["data"]["reason"] == "invalid_tool_space_slug"
 
@@ -309,22 +303,7 @@ def test_active_profile_tool_update_restarts_a_running_conversation(
         restart_called.set()
 
     try:
-        app = FastAPI()
-        rpc = JsonRpcServer()
-        register_tool_space_methods(
-            rpc,
-            lambda: conversation_loop,
-            _restart_conversation,
-            instance_path=instance_path,
-        )
-        register_profile_tool_methods(
-            rpc,
-            lambda: conversation_loop,
-            _restart_conversation,
-            instance_path=instance_path,
-        )
-        rpc.mount(app)
-        client = TestClient(app)
+        client = _mount_rpc(instance_path, lambda: conversation_loop, _restart_conversation)
         assert "result" in _rpc_call(client, "tool_spaces.add", {"slug": SPACE_SLUG})
 
         response = _rpc_call(

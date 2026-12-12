@@ -1,5 +1,5 @@
 import logging
-from typing import Any, Dict
+from typing import Any
 
 from reachy_mini_conversation_app.tools.core_tools import Tool, ToolDependencies
 
@@ -27,7 +27,7 @@ class HeadTracking(Tool):
         "required": ["enabled"],
     }
 
-    async def __call__(self, deps: ToolDependencies, **kwargs: Any) -> Dict[str, Any]:
+    async def __call__(self, deps: ToolDependencies, **kwargs: Any) -> dict[str, Any]:
         """Toggle head tracking."""
         enabled = bool(kwargs.get("enabled", True))
         logger.info("Tool call: head_tracking enabled=%s", enabled)

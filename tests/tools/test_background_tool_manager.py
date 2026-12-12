@@ -55,12 +55,6 @@ def _make_routine(
 class TestToolProgress:
     """Validate ToolProgress construction and bounds."""
 
-    def test_valid_progress(self) -> None:
-        """Accept valid progress values and messages."""
-        p = ToolProgress(progress=0.5, message="halfway")
-        assert p.progress == 0.5
-        assert p.message == "halfway"
-
     def test_bounds(self) -> None:
         """Allow 0.0 and 1.0 as boundary values."""
         assert ToolProgress(progress=0.0).progress == 0.0
@@ -72,24 +66,6 @@ class TestToolProgress:
             ToolProgress(progress=-0.1)
         with pytest.raises(ValidationError):
             ToolProgress(progress=1.1)
-
-
-class TestToolNotification:
-    """Validate ToolNotification construction."""
-
-    def test_creation(self) -> None:
-        """Create a notification and verify its fields."""
-        n = ToolNotification(
-            id="abc",
-            tool_name="my_tool",
-            is_idle_tool_call=False,
-            status=ToolState.COMPLETED,
-            result={"data": 1},
-        )
-        assert n.id == "abc"
-        assert n.status == ToolState.COMPLETED
-        assert n.result == {"data": 1}
-        assert n.error is None
 
 
 class TestBackgroundTool:

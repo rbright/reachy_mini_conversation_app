@@ -108,7 +108,7 @@ def _is_timeout_mcp_error(exc: BaseException) -> bool:
         from mcp_types import REQUEST_TIMEOUT
     except ImportError:
         return False
-    return isinstance(exc, MCPError) and getattr(exc, "code", None) == REQUEST_TIMEOUT
+    return isinstance(exc, MCPError) and exc.code == REQUEST_TIMEOUT
 
 
 def _exception_contains_timeout(exc: BaseException) -> bool:
@@ -275,7 +275,7 @@ class RemoteMcpToolClient:
     def __init__(self, server: RemoteMcpServerConfig, known_tools: Sequence[RemoteToolSpec] = ()) -> None:
         """Store one allowlisted server configuration and an in-memory tool cache."""
         self.server = server
-        self._tool_index = _index_remote_tools(list(known_tools))
+        self._tool_index = _index_remote_tools(known_tools)
 
     async def list_tool_specs(self) -> list[RemoteToolSpec]:
         """Discover remote tools and translate them into app-facing specs."""
@@ -364,7 +364,7 @@ class RemoteMcpToolClient:
                 yield client
 
 
-def _index_remote_tools(specs: list[RemoteToolSpec]) -> dict[str, RemoteToolSpec]:
+def _index_remote_tools(specs: Sequence[RemoteToolSpec]) -> dict[str, RemoteToolSpec]:
     index: dict[str, RemoteToolSpec] = {}
     collisions: dict[str, list[str]] = {}
 

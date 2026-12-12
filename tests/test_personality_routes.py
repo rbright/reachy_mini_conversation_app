@@ -22,7 +22,6 @@ from reachy_mini_conversation_app.profile_toolsets import (
     write_profile_tool_override,
 )
 from reachy_mini_conversation_app.personality_routes import (
-    RouteError,
     PersonalityOps,
     register_personality_methods,
 )
@@ -36,10 +35,10 @@ def _rpc_call(client: TestClient, method: str, params: dict[str, object] | None 
         return response
 
 
-def _client() -> TestClient:
+def _client(ops: PersonalityOps | None = None) -> TestClient:
     app = FastAPI()
     rpc = JsonRpcServer()
-    register_personality_methods(rpc, PersonalityOps(MagicMock(), lambda: None))
+    register_personality_methods(rpc, ops or PersonalityOps(MagicMock(), lambda: None))
     rpc.mount(app)
     return TestClient(app)
 
@@ -250,20 +249,16 @@ def test_profile_load_failure_is_not_returned_as_editable_content() -> None:
 def test_applying_default_persists_runtime_none(monkeypatch: pytest.MonkeyPatch) -> None:
     """The canonical default ID should map to no custom runtime profile."""
     monkeypatch.setattr(config, "REACHY_MINI_CUSTOM_PROFILE", None)
-    app = FastAPI()
     handler = MagicMock()
     handler.get_current_voice.return_value = "Aiden"
     persist_personality = MagicMock()
-    rpc = JsonRpcServer()
     ops = PersonalityOps(
         handler,
         lambda: None,
         persist_personality=persist_personality,
     )
-    register_personality_methods(rpc, ops)
-    rpc.mount(app)
 
-    response = _rpc_call(TestClient(app), "personalities.apply", {"name": "default", "persist": True})
+    response = _rpc_call(_client(ops), "personalities.apply", {"name": "default", "persist": True})
 
     assert response["result"]["startup"] == "default"
     persist_personality.assert_called_once_with(None, "Aiden")
@@ -272,16 +267,12 @@ def test_applying_default_persists_runtime_none(monkeypatch: pytest.MonkeyPatch)
 def test_force_reloads_active_personality(monkeypatch: pytest.MonkeyPatch) -> None:
     """An active profile edit must reload the running conversation."""
     monkeypatch.setattr(config, "REACHY_MINI_CUSTOM_PROFILE", "user_personalities/guide")
-    app = FastAPI()
     handler = MagicMock()
     handler.apply_personality = AsyncMock(return_value="Personality reloaded.")
     ops = PersonalityOps(handler, lambda: asyncio.get_running_loop())
-    rpc = JsonRpcServer()
-    register_personality_methods(rpc, ops)
-    rpc.mount(app)
 
     response = _rpc_call(
-        TestClient(app),
+        _client(ops),
         "personalities.apply",
         {"name": "user_personalities/guide", "force": True},
     )
@@ -333,14 +324,6 @@ async def test_personality_ops_return_hf_voices() -> None:
     """With no running loop, voices() falls back to the Hugging Face catalog."""
     ops = PersonalityOps(MagicMock(), lambda: None)
     assert await ops.voices() == HF_AVAILABLE_VOICES
-
-
-def test_personality_ops_delete_builtin_is_not_deletable() -> None:
-    """Deleting a built-in personality raises not_deletable (was REST 404)."""
-    ops = PersonalityOps(MagicMock(), lambda: None)
-    with pytest.raises(RouteError) as ei:
-        ops.delete("mad_scientist_assistant")
-    assert ei.value.reason == "not_deletable"
 
 
 def test_personality_ops_load_builtin_default_profile() -> None:

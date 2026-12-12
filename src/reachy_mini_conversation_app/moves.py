@@ -88,35 +88,24 @@ class BreathingMove(Move):  # type: ignore
     def evaluate(self, t: float) -> tuple[NDArray[np.float64] | None, NDArray[np.float64] | None, float | None]:
         """Evaluate breathing move at time t."""
         if t < self.interpolation_duration:
-            # Phase 1: Interpolate to neutral base position
+            # Phase 1: interpolate to the neutral base pose.
             interpolation_t = t / self.interpolation_duration
-
-            # Interpolate head pose
             head_pose = linear_pose_interpolation(
                 self.interpolation_start_pose,
                 self.neutral_head_pose,
                 interpolation_t,
             )
-
-            # Interpolate antennas
-            antennas_interp = (
+            antennas = (
                 1 - interpolation_t
             ) * self.interpolation_start_antennas + interpolation_t * self.neutral_antennas
-            antennas = antennas_interp.astype(np.float64)
-
         else:
-            # Phase 2: Breathing patterns from neutral base
+            # Phase 2: breathe around the neutral base pose, antennas swaying in opposite directions.
             breathing_time = t - self.interpolation_duration
-
-            # Gentle z-axis breathing
             z_offset = self.breathing_z_amplitude * np.sin(2 * np.pi * self.breathing_frequency * breathing_time)
             head_pose = create_head_pose(x=0, y=0, z=z_offset, roll=0, pitch=0, yaw=0, degrees=True, mm=False)
-
-            # Antenna sway (opposite directions)
             antenna_sway = self.antenna_sway_amplitude * np.sin(2 * np.pi * self.antenna_frequency * breathing_time)
             antennas = np.array([antenna_sway, -antenna_sway], dtype=np.float64)
 
-        # Return in official Move interface format: (head_pose, antennas_array, body_yaw)
         return (head_pose, antennas, 0.0)
 
 
@@ -130,13 +119,10 @@ def clone_full_body_pose(pose: FullBodyPose) -> FullBodyPose:
 class MovementState:
     """State tracking for the movement system."""
 
-    # Primary move state
+    last_primary_pose: FullBodyPose
     current_move: Move | None = None
     move_start_time: float | None = None
     last_activity_time: float = 0.0
-
-    # Status flags
-    last_primary_pose: FullBodyPose | None = None
 
     def update_activity(self) -> None:
         """Update the last activity time."""
@@ -193,11 +179,8 @@ class MovementManager:
         # Single timing source for durations
         self._now = time.monotonic
 
-        # Movement state
-        self.state = MovementState()
-        self.state.last_activity_time = self._now()
         neutral_pose = create_head_pose(0, 0, 0, 0, 0, 0, degrees=True)
-        self.state.last_primary_pose = (neutral_pose, (0.0, 0.0), 0.0)
+        self.state = MovementState(last_primary_pose=(neutral_pose, (0.0, 0.0), 0.0), last_activity_time=self._now())
 
         # Move queue (primary moves)
         self.move_queue: deque[Move] = deque()
@@ -292,16 +275,16 @@ class MovementManager:
         """
         self._command_queue.put(("set_speaking", speaking))
 
-    def _poll_signals(self, current_time: float) -> None:
+    def _poll_signals(self) -> None:
         """Apply queued commands."""
         while True:
             try:
                 command, payload = self._command_queue.get_nowait()
             except Empty:
                 break
-            self._handle_command(command, payload, current_time)
+            self._handle_command(command, payload)
 
-    def _handle_command(self, command: str, payload: Any, current_time: float) -> None:
+    def _handle_command(self, command: str, payload: Any) -> None:
         """Handle a single cross-thread command."""
         if command == "queue_move":
             if isinstance(payload, Move):
@@ -337,22 +320,15 @@ class MovementManager:
             self.state.update_activity()
         elif command == "set_listening":
             desired_state = bool(payload)
-            now = self._now()
             if self._is_listening == desired_state:
                 return
 
             self._is_listening = desired_state
-            self._last_listening_blend_time = now
+            self._last_listening_blend_time = self._now()
+            # Freezing snapshots the commanded antennas; unfreezing blends back from that snapshot.
+            self._antenna_unfreeze_blend = 0.0
             if desired_state:
-                # Freeze: snapshot current commanded antennas and reset blend
-                self._listening_antennas = (
-                    float(self._last_commanded_pose[1][0]),
-                    float(self._last_commanded_pose[1][1]),
-                )
-                self._antenna_unfreeze_blend = 0.0
-            else:
-                # Unfreeze: restart blending from frozen pose
-                self._antenna_unfreeze_blend = 0.0
+                self._listening_antennas = self._last_commanded_pose[1]
             self.state.update_activity()
         elif command == "set_head_tracking":
             enabled = bool(payload)
@@ -468,12 +444,8 @@ class MovementManager:
 
             self.state.last_primary_pose = clone_full_body_pose(primary_full_body_pose)
         # Otherwise reuse the last primary pose so we avoid jumps between moves
-        elif self.state.last_primary_pose is not None:
-            primary_full_body_pose = clone_full_body_pose(self.state.last_primary_pose)
         else:
-            neutral_head_pose = create_head_pose(0, 0, 0, 0, 0, 0, degrees=True)
-            primary_full_body_pose = (neutral_head_pose, (0.0, 0.0), 0.0)
-            self.state.last_primary_pose = clone_full_body_pose(primary_full_body_pose)
+            primary_full_body_pose = clone_full_body_pose(self.state.last_primary_pose)
 
         # Speaking pauses tracking: hold the look-at anchor, overlay emotions on it, dance from neutral.
         if self._track_anchor is not None:
@@ -498,10 +470,7 @@ class MovementManager:
             self._antenna_unfreeze_blend = 0.0
             return listening_antennas
 
-        if self._antenna_blend_duration <= 0:
-            new_blend = 1.0
-        else:
-            new_blend = min(1.0, self._antenna_unfreeze_blend + dt / self._antenna_blend_duration)
+        new_blend = min(1.0, self._antenna_unfreeze_blend + dt / self._antenna_blend_duration)
         antennas_cmd = (
             listening_antennas[0] * (1.0 - new_blend) + target_antennas[0] * new_blend,
             listening_antennas[1] * (1.0 - new_blend) + target_antennas[1] * new_blend,
@@ -509,10 +478,7 @@ class MovementManager:
 
         self._antenna_unfreeze_blend = new_blend
         if new_blend >= 1.0:
-            self._listening_antennas = (
-                float(target_antennas[0]),
-                float(target_antennas[1]),
-            )
+            self._listening_antennas = target_antennas
 
         return antennas_cmd
 
@@ -564,13 +530,11 @@ class MovementManager:
         if loop_count % print_interval_loops != 0 or stats.count == 0:
             return
 
-        variance = stats.m2 / stats.count if stats.count > 0 else 0.0
-        lowest = stats.min_freq if stats.min_freq != float("inf") else 0.0
         logger.debug(
             "Loop freq - avg: %.2fHz, variance: %.4f, min: %.2fHz, last: %.2fHz, potential: %.2fHz, target: %.1fHz",
             stats.mean,
-            variance,
-            lowest,
+            stats.m2 / stats.count,
+            stats.min_freq,
             stats.last_freq,
             stats.potential_freq,
             self.target_frequency,
@@ -591,7 +555,7 @@ class MovementManager:
         """Reset cached motion state after an external wake-up movement."""
         neutral_pose: FullBodyPose = (create_head_pose(0, 0, 0, 0, 0, 0, degrees=True), (0.0, 0.0), 0.0)
         with self._status_lock:
-            self.state.last_primary_pose = clone_full_body_pose(neutral_pose)
+            self.state.last_primary_pose = neutral_pose
             self._last_commanded_pose = clone_full_body_pose(neutral_pose)
             self._listening_antennas = neutral_pose[1]
 
@@ -614,8 +578,9 @@ class MovementManager:
 
         # Stop the worker thread first so it doesn't interfere
         self._stop_event.set()
-        if self._thread is not None:
-            self._thread.join()
+        thread = self._thread
+        if thread is not None:
+            thread.join()
             self._thread = None
         logger.debug("Move worker stopped")
 
@@ -685,7 +650,7 @@ class MovementManager:
             prev_loop_start = loop_start
 
             # 1) Poll external commands
-            self._poll_signals(loop_start)
+            self._poll_signals()
 
             # 2) Manage the primary move queue (start new move, end finished move, breathing)
             self._manage_move_queue(loop_start)

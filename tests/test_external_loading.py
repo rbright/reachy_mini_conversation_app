@@ -19,11 +19,21 @@ def _reload_core_tools() -> ModuleType:
             ("reachy_mini_conversation_app.tools.", "reachy_mini_conversation_app._external_tools.")
         ):
             sys.modules.pop(module_name, None)
-
-    sys.modules.pop("reachy_mini_conversation_app.tools.core_tools", None)
     core_tools_mod = importlib.import_module("reachy_mini_conversation_app.tools.core_tools")
     core_tools_mod.initialize_tools()
     return core_tools_mod
+
+
+def _use_profile(
+    monkeypatch: pytest.MonkeyPatch,
+    profile: str | None,
+    profiles_root: Path = config_mod.DEFAULT_PROFILES_DIRECTORY,
+    tools_root: Path | None = None,
+) -> None:
+    monkeypatch.setattr(config_mod.config, "REACHY_MINI_CUSTOM_PROFILE", profile)
+    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", profiles_root)
+    monkeypatch.setattr(config_mod.config, "TOOLS_DIRECTORY", tools_root)
+    monkeypatch.setattr(config_mod.config, "AUTOLOAD_EXTERNAL_TOOLS", tools_root is not None)
 
 
 def test_external_profile_can_use_builtin_tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -33,10 +43,7 @@ def test_external_profile_can_use_builtin_tools(tmp_path: Path, monkeypatch: pyt
     profile_dir = external_profiles_root / profile_name
     write_profile(profile_name, profile_dir, "hello", ["dance"])
 
-    monkeypatch.setattr(config_mod.config, "REACHY_MINI_CUSTOM_PROFILE", profile_name)
-    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", external_profiles_root)
-    monkeypatch.setattr(config_mod.config, "TOOLS_DIRECTORY", None)
-    monkeypatch.setattr(config_mod.config, "AUTOLOAD_EXTERNAL_TOOLS", False)
+    _use_profile(monkeypatch, profile_name, external_profiles_root)
 
     core_tools_mod = _reload_core_tools()
 
@@ -52,10 +59,7 @@ def test_packaged_default_tools_load_with_external_profiles_root(
     external_profiles_root = tmp_path / "external_profiles"
     write_profile("guide", external_profiles_root / "guide", "Guide.", ["dance"])
 
-    monkeypatch.setattr(config_mod.config, "REACHY_MINI_CUSTOM_PROFILE", None)
-    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", external_profiles_root)
-    monkeypatch.setattr(config_mod.config, "TOOLS_DIRECTORY", None)
-    monkeypatch.setattr(config_mod.config, "AUTOLOAD_EXTERNAL_TOOLS", False)
+    _use_profile(monkeypatch, None, external_profiles_root)
 
     core_tools_mod = _reload_core_tools()
 
@@ -71,10 +75,7 @@ def test_missing_profile_raises_runtime_error_instead_of_exiting(
     external_profiles_root = tmp_path / "external_profiles"
     external_profiles_root.mkdir()
 
-    monkeypatch.setattr(config_mod.config, "REACHY_MINI_CUSTOM_PROFILE", "missing")
-    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", external_profiles_root)
-    monkeypatch.setattr(config_mod.config, "TOOLS_DIRECTORY", None)
-    monkeypatch.setattr(config_mod.config, "AUTOLOAD_EXTERNAL_TOOLS", False)
+    _use_profile(monkeypatch, "missing", external_profiles_root)
 
     with pytest.raises(RuntimeError, match="Failed to read tools for profile 'missing'"):
         _reload_core_tools()
@@ -106,10 +107,7 @@ def test_external_tools_can_be_loaded_without_external_profile(
         encoding="utf-8",
     )
 
-    monkeypatch.setattr(config_mod.config, "REACHY_MINI_CUSTOM_PROFILE", "default")
-    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", config_mod.DEFAULT_PROFILES_DIRECTORY)
-    monkeypatch.setattr(config_mod.config, "TOOLS_DIRECTORY", external_tools_root)
-    monkeypatch.setattr(config_mod.config, "AUTOLOAD_EXTERNAL_TOOLS", True)
+    _use_profile(monkeypatch, "default", tools_root=external_tools_root)
     monkeypatch.setitem(sys.modules, "json", json)
 
     core_tools_mod = _reload_core_tools()
@@ -142,10 +140,7 @@ def test_external_tools_fail_on_duplicate_tool_names(tmp_path: Path, monkeypatch
     (external_tools_root / "ext_dup_a.py").write_text(duplicate_tool_source, encoding="utf-8")
     (external_tools_root / "ext_dup_b.py").write_text(duplicate_tool_source, encoding="utf-8")
 
-    monkeypatch.setattr(config_mod.config, "REACHY_MINI_CUSTOM_PROFILE", "default")
-    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", config_mod.DEFAULT_PROFILES_DIRECTORY)
-    monkeypatch.setattr(config_mod.config, "TOOLS_DIRECTORY", external_tools_root)
-    monkeypatch.setattr(config_mod.config, "AUTOLOAD_EXTERNAL_TOOLS", True)
+    _use_profile(monkeypatch, "default", tools_root=external_tools_root)
 
     with pytest.raises(RuntimeError, match="Duplicate Tool.name values detected"):
         _reload_core_tools()
@@ -155,10 +150,7 @@ def test_builtin_profile_can_load_shared_sweep_tool(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A built-in profile can enable the shared sweep tool from its profile document."""
-    monkeypatch.setattr(config_mod.config, "REACHY_MINI_CUSTOM_PROFILE", "default")
-    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", config_mod.DEFAULT_PROFILES_DIRECTORY)
-    monkeypatch.setattr(config_mod.config, "TOOLS_DIRECTORY", None)
-    monkeypatch.setattr(config_mod.config, "AUTOLOAD_EXTERNAL_TOOLS", False)
+    _use_profile(monkeypatch, "default")
 
     core_tools_mod = _reload_core_tools()
 
@@ -167,10 +159,7 @@ def test_builtin_profile_can_load_shared_sweep_tool(
 
 def test_tool_registry_reloads_when_profile_changes(monkeypatch: pytest.MonkeyPatch) -> None:
     """Runtime profile changes should refresh enabled tools without restarting Python."""
-    monkeypatch.setattr(config_mod.config, "REACHY_MINI_CUSTOM_PROFILE", "default")
-    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", config_mod.DEFAULT_PROFILES_DIRECTORY)
-    monkeypatch.setattr(config_mod.config, "TOOLS_DIRECTORY", None)
-    monkeypatch.setattr(config_mod.config, "AUTOLOAD_EXTERNAL_TOOLS", False)
+    _use_profile(monkeypatch, "default")
 
     core_tools_mod = _reload_core_tools()
 
@@ -192,10 +181,7 @@ def test_forced_tool_registry_reload_does_not_duplicate_shared_tool(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Reloading the registry should not duplicate an already imported shared tool."""
-    monkeypatch.setattr(config_mod.config, "REACHY_MINI_CUSTOM_PROFILE", "default")
-    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", config_mod.DEFAULT_PROFILES_DIRECTORY)
-    monkeypatch.setattr(config_mod.config, "TOOLS_DIRECTORY", None)
-    monkeypatch.setattr(config_mod.config, "AUTOLOAD_EXTERNAL_TOOLS", False)
+    _use_profile(monkeypatch, "default")
 
     core_tools_mod = _reload_core_tools()
     core_tools_mod.initialize_tools(force=True)
@@ -207,10 +193,7 @@ def test_tool_registry_reads_wait_for_forced_reload(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Spec readers should observe one complete registry generation during reload."""
-    monkeypatch.setattr(config_mod.config, "REACHY_MINI_CUSTOM_PROFILE", "default")
-    monkeypatch.setattr(config_mod.config, "PROFILES_DIRECTORY", config_mod.DEFAULT_PROFILES_DIRECTORY)
-    monkeypatch.setattr(config_mod.config, "TOOLS_DIRECTORY", None)
-    monkeypatch.setattr(config_mod.config, "AUTOLOAD_EXTERNAL_TOOLS", False)
+    _use_profile(monkeypatch, "default")
     core_tools_mod = _reload_core_tools()
 
     reload_entered = threading.Event()

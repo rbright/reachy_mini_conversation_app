@@ -25,6 +25,25 @@ AVAILABLE_EMOTIONS = [
 ]
 
 
+class _FakeRecordedMoves:
+    def list_moves(self) -> list[str]:
+        return AVAILABLE_EMOTIONS
+
+
+class _FakeEmotionQueueMove:
+    def __init__(self, emotion_name: str, recorded_moves: _FakeRecordedMoves) -> None:
+        self.emotion_name = emotion_name
+        self.recorded_moves = recorded_moves
+
+
+def _tool_with_fake_library(monkeypatch: pytest.MonkeyPatch) -> PlayEmotion:
+    monkeypatch.setattr(play_emotion_module, "EMOTION_AVAILABLE", True)
+    monkeypatch.setattr(play_emotion_module, "EmotionQueueMove", _FakeEmotionQueueMove)
+    tool = PlayEmotion()
+    monkeypatch.setattr(tool, "_library", _FakeRecordedMoves())
+    return tool
+
+
 def test_play_emotion_schema_uses_compact_intents() -> None:
     """Expose compact intents instead of the full recorded-move catalog."""
     emotion_schema = PlayEmotion.parameters_schema["properties"]["emotion"]
@@ -165,24 +184,10 @@ def test_random_curated_emotion_falls_back_when_no_curated_moves(monkeypatch: py
 @pytest.mark.asyncio
 async def test_play_emotion_queues_resolved_emotion(monkeypatch: pytest.MonkeyPatch) -> None:
     """The tool should queue the resolved recorded-move ID."""
-
-    class FakeRecordedMoves:
-        def list_moves(self) -> list[str]:
-            return AVAILABLE_EMOTIONS
-
-    class FakeEmotionQueueMove:
-        def __init__(self, emotion_name: str, recorded_moves: FakeRecordedMoves) -> None:
-            self.emotion_name = emotion_name
-            self.recorded_moves = recorded_moves
-
-    monkeypatch.setattr(play_emotion_module, "EMOTION_AVAILABLE", True)
-    monkeypatch.setattr(play_emotion_module, "EmotionQueueMove", FakeEmotionQueueMove)
-
+    tool = _tool_with_fake_library(monkeypatch)
     movement_manager = MagicMock()
     deps = ToolDependencies(reachy_mini=MagicMock(), movement_manager=movement_manager)
 
-    tool = PlayEmotion()
-    monkeypatch.setattr(tool, "_library", FakeRecordedMoves())
     result = await tool(deps, emotion="sad no")
 
     assert result == {"status": "queued", "emotion": "no_sad1"}
@@ -196,18 +201,7 @@ async def test_play_emotion_queues_random_for_unknown_emotion(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Unknown explicit values should fall back to a random recorded emotion."""
-
-    class FakeRecordedMoves:
-        def list_moves(self) -> list[str]:
-            return AVAILABLE_EMOTIONS
-
-    class FakeEmotionQueueMove:
-        def __init__(self, emotion_name: str, recorded_moves: FakeRecordedMoves) -> None:
-            self.emotion_name = emotion_name
-            self.recorded_moves = recorded_moves
-
-    monkeypatch.setattr(play_emotion_module, "EMOTION_AVAILABLE", True)
-    monkeypatch.setattr(play_emotion_module, "EmotionQueueMove", FakeEmotionQueueMove)
+    tool = _tool_with_fake_library(monkeypatch)
 
     def fake_choice(emotion_names: list[str]) -> str:
         assert "cheerful1" not in emotion_names
@@ -219,8 +213,6 @@ async def test_play_emotion_queues_random_for_unknown_emotion(
     movement_manager = MagicMock()
     deps = ToolDependencies(reachy_mini=MagicMock(), movement_manager=movement_manager)
 
-    tool = PlayEmotion()
-    monkeypatch.setattr(tool, "_library", FakeRecordedMoves())
     with caplog.at_level(logging.INFO, logger=play_emotion_module.logger.name):
         result = await tool(deps, emotion="contento")
 

@@ -162,6 +162,16 @@ def _wait_until(predicate: Callable[[], bool], timeout: float = 10.0) -> None:
     raise AssertionError("Timed out waiting for condition")
 
 
+def _prepare_once(supervisor: ObsidianSyncSupervisor) -> dict[str, object]:
+    """Run until the first sync or error and return the status."""
+    supervisor.start()
+    try:
+        _wait_until(lambda: supervisor.status()["state"] in ("syncing", "error"))
+        return supervisor.status()
+    finally:
+        supervisor.stop()
+
+
 def test_supervisor_links_vault_syncs_and_stops_with_sigint(
     fake_ob: FakeOb, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -265,26 +275,10 @@ def test_supervisor_refuses_a_path_linked_to_another_vault(fake_ob: FakeOb, tmp_
     """A local path already linked to another vault is reported, not set up again."""
     (tmp_path / "vault").mkdir()
     (tmp_path / "vault" / ".linked").write_text(json.dumps({"vaultId": "id-9", "vaultName": "Other"}))
-    supervisor = ObsidianSyncSupervisor(restart_delays_seconds=(30.0,))
-    supervisor.start()
-    try:
-        _wait_until(lambda: supervisor.status()["state"] == "error")
-        status = supervisor.status()
-    finally:
-        supervisor.stop()
+    status = _prepare_once(ObsidianSyncSupervisor(restart_delays_seconds=(30.0,)))
 
     assert "linked to another vault" in str(status["last_error"])
     assert fake_ob.commands() == ["sync-status"]
-
-
-def _prepare_once(supervisor: ObsidianSyncSupervisor) -> dict[str, object]:
-    """Run until the first sync or error and return the status."""
-    supervisor.start()
-    try:
-        _wait_until(lambda: supervisor.status()["state"] in ("syncing", "error"))
-        return supervisor.status()
-    finally:
-        supervisor.stop()
 
 
 def test_new_path_unlinks_the_old_path_of_the_same_vault_first(fake_ob: FakeOb, tmp_path: Path) -> None:
