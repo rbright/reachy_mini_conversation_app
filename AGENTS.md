@@ -129,7 +129,7 @@ If you change dependencies, keep `uv.lock` in sync by running `uv lock` (CI vali
 
 ## Continuous integration
 
-`.github/workflows/` holds eight live, load-bearing workflows. The first four gate every PR. The local gate above mirrors them, so green locally means green CI.
+`.github/workflows/` holds nine live, load-bearing workflows. The first four gate every PR. The local gate above mirrors them, so green locally means green CI.
 
 | Workflow | Trigger | What it does |
 |----------|---------|--------------|
@@ -141,6 +141,7 @@ If you change dependencies, keep `uv.lock` in sync by running `uv lock` (CI vali
 | **Release** (`release.yml`) | tag `v*` | publishes the GitHub release |
 | **Sync to HF Space** (`sync-hf-space.yml`) | tag, manual | mirrors releases to the Hugging Face Space |
 | **PR Preview** (`pr-hf-space-preview.yml`) | PR | spins up a private preview Space per PR |
+| **Claude review** (`claude-review.yml`) | PR opened, reopened, ready for review; `@claude review` comment | Claude reviews the PR, sets the `claude-review` commit status, and posts findings as inline comments from `github-actions[bot]` |
 
 ---
 
