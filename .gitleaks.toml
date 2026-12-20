@@ -1,0 +1,20 @@
+title = "reachy_mini_conversation_app gitleaks"
+
+[extend]
+useDefault = true
+
+# A Hugging Face model revision is a public 40-character commit hash.
+[[allowlists]]
+description = "Hugging Face tokenizer revision hash"
+condition = "AND"
+paths = ['''^src/reachy_mini_conversation_app/gestures\.py$''']
+regexTarget = "line"
+regexes = ['''_TOKENIZER_REVISION = "[0-9a-f]{40}"$''']
+
+# Historical demo code: generic-api-key reads an OpenCV camera backend
+# expression (cv2.CAP_AVFOUNDATION) as a key assignment.
+[[allowlists]]
+description = "OpenCV backend constant in the removed demo package"
+condition = "AND"
+commits = ["24c038db146eefa69f23022d54fe1fab05959786"]
+paths = ['''^src/reachy_mini_conversation_demo/vision\.py$''']
