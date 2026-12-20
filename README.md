@@ -89,6 +89,8 @@ just fmt        # format in place
 just check      # everything CI gates on: uv.lock, format, lint, mypy, pytest
 ```
 
+The Gitleaks workflow scans the tree and Git history for secrets; `uv run pre-commit install` adds the same scan for staged changes.
+
 Nix users get uv, Python 3.12, and the native build dependencies from the flake dev shell through direnv (`direnv allow`). Without Nix, install uv 0.13.5 or later and the system libraries that `pycairo` and `pygobject` build against (cairo, gobject-introspection, pkg-config).
 
 </details>
